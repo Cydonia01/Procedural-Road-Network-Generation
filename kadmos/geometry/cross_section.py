@@ -115,8 +115,10 @@ def loop_edges(graph: RoadGraph, edges: Optional[Iterable[Edge]] = None) -> froz
                      if any(e.from_node in nodes and e.to_node in nodes for nodes in loops))
 
 
-def pocket_ends(graph: RoadGraph, node_id: int, params: TurnLaneParams) -> frozenset[int]:
-    """Edges whose approach to node_id gets a left-turn pocket (see the module docstring)."""
+def pocket_ends(graph: RoadGraph, node_id: int, params: TurnLaneParams,
+                skip: frozenset[int] = frozenset()) -> frozenset[int]:
+    """Edges whose approach to node_id gets a left-turn pocket (see the module docstring);
+    skip: edges that get none here (the builder: their left turns are all banned)."""
     node = graph.nodes[node_id]
     incident = graph.incident_edges(node_id)
     if not params.left_pockets or node.kind == "ramp" or len(incident) < 3 \
@@ -132,7 +134,7 @@ def pocket_ends(graph: RoadGraph, node_id: int, params: TurnLaneParams) -> froze
     left_out = {e for n, e in graph.metadata.get("no_pockets", []) if n == node_id}  # by the repair
     out = []
     for e in incident:
-        if e.road_class not in params.pocket_classes or e.is_one_way or e.id in left_out:
+        if e.road_class not in params.pocket_classes or e.is_one_way or e.id in left_out or e.id in skip:
             continue
         arriving = headings[e.id] + math.pi  # travel heading of traffic reaching the node
         left_exit = False

@@ -238,10 +238,12 @@ def _covering(pieces: tuple[WidthPiece, ...], s: float):
 
 
 def lane_layout(graph: RoadGraph, ca: ChainAlignment, cross_section: Optional[CrossSectionParams] = None,
-                junctions: frozenset[int] = frozenset(), loops: frozenset[int] = frozenset()) -> LaneLayout:
+                junctions: frozenset[int] = frozenset(), loops: frozenset[int] = frozenset(),
+                no_pockets: frozenset[tuple[int, int]] = frozenset()) -> LaneLayout:
     """Lane widths along a chain road, with tapers at lane-count and width changes; with a
     cross-section also its median and turn pockets (junctions: the network's junction
-    nodes, loops: its loop edges, see cross_section.loop_edges)."""
+    nodes, loops: its loop edges, see cross_section.loop_edges; no_pockets: (node, edge)
+    approaches without a pocket, see OpenDriveBuilder)."""
     edges = [(graph.edges[ce.edge_id], ce) for ce in ca.chain.edges]
     ranges = [ca.edge_range(e.id) for e, _ in edges]
     sides: dict[Side, list[list[WidthPiece]]] = {}
@@ -276,7 +278,7 @@ def lane_layout(graph: RoadGraph, ca: ChainAlignment, cross_section: Optional[Cr
     out: dict[str, tuple] = {}
     for side in ("right", "left"):
         median = _median(graph, ca, cross_section, junctions, loops)
-        pocket = _pocket(graph, ca, side, cross_section, junctions)
+        pocket = _pocket(graph, ca, side, cross_section, junctions, no_pockets)
         driving = [tuple(p) for p in sides[side]]
         out[side] = (tuple(median + pocket + driving),
                      ("median",) * len(median) + ("pocket",) * len(pocket) + ("driving",) * len(driving))
@@ -300,6 +302,7 @@ def _median(graph: RoadGraph, ca: ChainAlignment, cs: CrossSectionParams, juncti
     for at_start, node in ((True, ca.chain.start), (False, ca.chain.end)):
         if node in junctions:  # medians end before every junction
             pieces = _cut_end(pieces, ca.length, at_start, cs.median_end, median_taper(max(medians)))
+    pieces = _close(pieces, ca.length, median_taper)
     if not _present(pieces, 2 * cs.median_end):
         return []
     # The median lane runs the whole road, 0 m wide where there is none, so the driving
@@ -308,7 +311,8 @@ def _median(graph: RoadGraph, ca: ChainAlignment, cs: CrossSectionParams, juncti
 
 
 def _pocket(graph: RoadGraph, ca: ChainAlignment, side: Side, cs: CrossSectionParams,
-            junctions: frozenset[int]) -> list[tuple[WidthPiece, ...]]:
+            junctions: frozenset[int], no_pockets: frozenset[tuple[int, int]] = frozenset()
+            ) -> list[tuple[WidthPiece, ...]]:
     """The turn pocket position of one side of a chain ([] or one position): traffic on the
     right side reaches the chain's end node, on the left side its start node."""
     if cs.turn_lanes is None:
@@ -316,7 +320,8 @@ def _pocket(graph: RoadGraph, ca: ChainAlignment, side: Side, cs: CrossSectionPa
     at_end = side == "right"
     node = ca.chain.end if at_end else ca.chain.start
     edge = graph.edges[ca.chain.edge_ids[-1 if at_end else 0]]
-    if node not in junctions or edge.id not in pocket_ends(graph, node, cs.turn_lanes):
+    skip = frozenset(e for n, e in no_pockets if n == node)
+    if node not in junctions or edge.id not in pocket_ends(graph, node, cs.turn_lanes, skip):
         return []
     lo, hi = ca.edge_range(edge.id)
     # Out of the road's corners: a pocket inside a curve would be the curve's innermost,
@@ -408,6 +413,33 @@ def _cut(pieces: list[WidthPiece], a: float, b: float, w_low: float, taper: floa
             if s1 - s0 > STATION_EPS and (w0 > 0 or w1 > 0):
                 out.append(WidthPiece(max(s0, p.s0), min(s1, p.s1), w0, w1))
     return _merge(out)
+
+
+def _close(pieces: list[WidthPiece], length: float, taper) -> list[WidthPiece]:
+    """The pieces with every run that stops inside the road at a width above 0 (a cut that
+    left out a taper in its zone) narrowing to 0 over taper(width) [m] at that end, within
+    its last (or first) piece, so the lane never steps from its width to absent."""
+    out: list[WidthPiece] = []
+    for run in _runs(pieces):
+        run = list(run)
+        last, first = run[-1], run[0]
+        if last.w1 > 0 and last.s1 < length - STATION_EPS:
+            run[-1:] = _narrow(last, taper(last.w1), at_end=True)
+        if first.w0 > 0 and first.s0 > STATION_EPS:
+            run[:1] = _narrow(run[0], taper(run[0].w0), at_end=False)
+        out += run
+    return _merge(out)
+
+
+def _narrow(p: WidthPiece, taper: float, at_end: bool) -> list[WidthPiece]:
+    """A piece ending (at_end) or starting at width 0: its constant part keeps its width up
+    to a taper at that end (the whole piece if shorter); a varying piece tapers from (or
+    to) its other end's width."""
+    if p.constant and p.s1 - p.s0 > taper + STATION_EPS:
+        if at_end:
+            return [WidthPiece(p.s0, p.s1 - taper, p.w0, p.w0), WidthPiece(p.s1 - taper, p.s1, p.w0, 0.0)]
+        return [WidthPiece(p.s0, p.s0 + taper, 0.0, p.w1), WidthPiece(p.s0 + taper, p.s1, p.w1, p.w1)]
+    return [WidthPiece(p.s0, p.s1, p.w0, 0.0)] if at_end else [WidthPiece(p.s0, p.s1, 0.0, p.w1)]
 
 
 def _runs(pieces) -> list[list[WidthPiece]]:

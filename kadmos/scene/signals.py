@@ -96,7 +96,7 @@ def sign_name(signal: etree._Element) -> str:
     return "sign_" + "_".join(parts)
 
 
-class _Soup:
+class Soup:
     """Triangles by material: positions, normals and UVs (one per corner)."""
 
     def __init__(self) -> None:
@@ -117,7 +117,7 @@ class _Soup:
         return out
 
 
-def _polygon(soup: _Soup, material: str, outline: np.ndarray, centre: np.ndarray, across: np.ndarray,
+def _polygon(soup: Soup, material: str, outline: np.ndarray, centre: np.ndarray, across: np.ndarray,
              up: np.ndarray, normal: np.ndarray, size: tuple[float, float], uv_scale: float = 1.0) -> None:
     """A flat convex polygon (outline in the unit square, counter-clockwise seen from the
     front) at centre, spanned by across x width and up x height, facing normal; fan
@@ -133,7 +133,7 @@ def _polygon(soup: _Soup, material: str, outline: np.ndarray, centre: np.ndarray
     soup.add(material, tris, np.tile(normal, (len(tris), 1)), uvs)
 
 
-def _prism(soup: _Soup, material: str, base: np.ndarray, top: float, radius: float, sides: int = 8) -> None:
+def _prism(soup: Soup, material: str, base: np.ndarray, top: float, radius: float, sides: int = 8) -> None:
     """A vertical post with radius from base up to height top (z), sides and a cap."""
     a = np.arange(sides) * 2 * np.pi / sides
     ring = np.column_stack([np.cos(a), np.sin(a), np.zeros(sides)]) * radius
@@ -146,7 +146,7 @@ def _prism(soup: _Soup, material: str, base: np.ndarray, top: float, radius: flo
     soup.add(material, cap, np.tile([0.0, 0.0, 1.0], (sides, 1)))
 
 
-def _box(soup: _Soup, material: str, centre: np.ndarray, axes: list[np.ndarray], half: tuple[float, ...]) -> None:
+def box(soup: Soup, material: str, centre: np.ndarray, axes: list[np.ndarray], half: tuple[float, ...]) -> None:
     """A box at centre with orthonormal axes (3) and half sizes (3), faces outward."""
     for k in range(3):
         for sign in (-1.0, 1.0):
@@ -174,7 +174,7 @@ def is_light(signal: etree._Element) -> bool:
     return signal.get("dynamic") == "yes"
 
 
-def add_sign(soup: _Soup, ev: RoadEval, signal: etree._Element, imaged: frozenset[str] = frozenset()) -> str:
+def add_sign(soup: Soup, ev: RoadEval, signal: etree._Element, imaged: frozenset[str] = frozenset()) -> str:
     """A sign's post, plate (rim, face) and back; returns the face's material name. A sign
     in imaged (it has an image of the real sign) gets one face over the whole plate
     instead, UVs 0..1 across it: the image has the rim."""
@@ -198,7 +198,7 @@ def add_sign(soup: _Soup, ev: RoadEval, signal: etree._Element, imaged: frozense
     return face
 
 
-def add_light(soup: _Soup, ev: RoadEval, signal: etree._Element) -> None:
+def add_light(soup: Soup, ev: RoadEval, signal: etree._Element) -> None:
     """A light's post, housing and lamps."""
     base, n = _place(ev, signal)
     up = np.array([0.0, 0.0, 1.0])
@@ -207,7 +207,7 @@ def add_light(soup: _Soup, ev: RoadEval, signal: etree._Element) -> None:
     z0 = float(signal.get("zOffset", 3.0) or 0.0)
     _prism(soup, "pole", base - up * POLE_BELOW, base[2] + z0, 2 * POLE_RADIUS)
     centre = base + up * (z0 + h / 2) + n * (HOUSING_DEPTH / 2)
-    _box(soup, "light_housing", centre, [across, up, n], (w / 2, h / 2, HOUSING_DEPTH / 2))
+    box(soup, "light_housing", centre, [across, up, n], (w / 2, h / 2, HOUSING_DEPTH / 2))
     lamps = ["light_red", "light_amber", "light_green"] if signal.get("type") == "1000001" else \
         ["light_red", "light_green"]
     r = min(w * 0.35, h / (2 * len(lamps) + 1))
@@ -221,7 +221,7 @@ def signal_primitives(root: etree._Element, evals: Optional[dict[str, RoadEval]]
                       imaged: frozenset[str] = frozenset()) -> tuple[list[Primitive], list[Material]]:
     """Every signal of the .xodr as primitives (one per material), and those materials.
     imaged: sign face materials with an image of the real sign (see add_sign)."""
-    soup = _Soup()
+    soup = Soup()
     faces: dict[str, RGB] = {}
     signs = lights = 0
     for road in root.findall("road"):

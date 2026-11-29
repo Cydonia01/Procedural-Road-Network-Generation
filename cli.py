@@ -509,7 +509,7 @@ def cmd_pipeline(args: argparse.Namespace) -> int:
             write_osgt(scenegraph, meshes)
             log.info("wrote %s", scenegraph)
         if args.gltf and xodr.exists():
-            export_scene_glb(prefix.with_suffix(".glb"), xodr, meshes, args.cfg, tree, evals)
+            export_scene_glb(prefix.with_suffix(".glb"), xodr, meshes, args.cfg, tree, evals, args.cars, args.seed)
         return scene_reports
 
     def drive_check() -> list:
@@ -661,13 +661,18 @@ def scene_meshes(graph: RoadGraph, layers: dict[str, MapLayer], cfg: dict, seed:
 
 
 def export_scene_glb(path: Path, xodr: Optional[Path], meshes: list, cfg: dict,
-              tree: Optional[etree._ElementTree] = None, evals: Optional[dict] = None) -> None:
-    """The .xodr's lanes and the scene meshes as one .glb (for Blender)."""
+                     tree: Optional[etree._ElementTree] = None, evals: Optional[dict] = None,
+                     cars: Optional[int] = None, seed: int = 0) -> None:
+    """The .xodr's lanes, the scene meshes and driving cars (cars, default traffic.cars;
+    routes from seed) as one .glb (for Blender)."""
     from kadmos.scene.export import GltfParams, export_glb
+    from kadmos.scene.traffic import TrafficParams
 
+    traffic = {**section(cfg, "traffic"), **({"cars": cars} if cars is not None else {})}
     with timed("glTF"):
         source = tree.getroot() if tree is not None else xodr
-        export_glb(path, source, meshes, GltfParams(**section(cfg, "gltf")), evals)
+        export_glb(path, source, meshes, GltfParams(**section(cfg, "gltf")), evals,
+                   TrafficParams(seed=seed, **traffic))
 
 
 def load_layers(items: Optional[list[str]], flag: str = "--map-file") -> dict[str, MapLayer]:
@@ -764,7 +769,8 @@ def cmd_export_gltf(args: argparse.Namespace) -> int:
     meshes = scene_meshes(graph, layers, args.cfg, args.seed, args.buildings and bool(graph.edges), xodr=xodr,
                           fills=junction_fills(xodr, section(args.cfg, "scene")["junction_fill"]),
                           ground="elevation" in layers)
-    export_scene_glb(artifact(args, args.output, xodr.with_suffix(".glb")), xodr, meshes, args.cfg)
+    export_scene_glb(artifact(args, args.output, xodr.with_suffix(".glb")), xodr, meshes, args.cfg,
+                     cars=args.cars, seed=args.seed)
     return 0
 
 
@@ -1113,6 +1119,9 @@ def build_parser(config: Optional[dict] = None) -> argparse.ArgumentParser:
                        help="export the scene with our own road mesh (lanes, junction fills, ground, "
                             f"structures, buildings) to <prefix>.glb for Blender (default: pipeline.gltf, "
                             f"{on['gltf']})")
+        g.add_argument("--cars", type=int, metavar="N",
+                       help="with --gltf: N cars driving through the .glb (animated) "
+                            f"(default: traffic.cars, {section(cfg, 'traffic')['cars']})")
         _add_pipeline_map_args(g, cfg)
         g.set_defaults(func=cmd_pipeline)
 
@@ -1165,7 +1174,11 @@ def build_parser(config: Optional[dict] = None) -> argparse.ArgumentParser:
                         "and terrain map (colors), repeatable; without one: no ground")
     p.add_argument("--graph", help="RoadGraph JSON the .xodr was built from, for --buildings")
     p.add_argument("--buildings", action="store_true", help="add the --graph's buildings")
-    p.add_argument("--seed", type=int, default=cfg["seed"], help="building heights (default %(default)s)")
+    p.add_argument("--seed", type=int, default=cfg["seed"],
+                   help="building heights and car routes (default %(default)s)")
+    p.add_argument("--cars", type=int, metavar="N",
+                   help=f"N cars driving through the .glb (animated) (default: traffic.cars, "
+                        f"{section(cfg, 'traffic')['cars']})")
     p.set_defaults(func=cmd_export_gltf)
 
     p = sub.add_parser("maps", help="list map generators (terrain, elevation, population)")

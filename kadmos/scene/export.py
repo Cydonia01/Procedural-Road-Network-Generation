@@ -33,6 +33,7 @@ from kadmos.scene.osgt import IndexedMesh, Mesh
 from kadmos.scene.roads import road_primitives
 from kadmos.scene.signals import signal_primitives
 from kadmos.scene.textures import TextureLibrary, load_library
+from kadmos.scene.traffic import TrafficParams, traffic_nodes
 
 log = logging.getLogger(__name__)
 
@@ -119,9 +120,11 @@ def ground_parts(mesh: IndexedMesh, colors: bool = True) -> list[Primitive]:
 
 def scene_nodes(xodr: Union[str, Path, etree._Element, None], meshes: list[Union[Mesh, IndexedMesh]],
                 params: GltfParams = GltfParams(), evals: Optional[dict] = None,
-                library: Optional[TextureLibrary] = None) -> tuple[list[Node], list[Material]]:
-    """Nodes and the materials they use: the .xodr's lanes, marks and signals (if given) and
-    the scene meshes; with textures from library (default: the one in params.textures)."""
+                library: Optional[TextureLibrary] = None, traffic: Optional[TrafficParams] = None
+                ) -> tuple[list[Node], list[Material]]:
+    """Nodes and the materials they use: the .xodr's lanes, marks and signals (if given),
+    the scene meshes, and traffic.cars driving cars (kadmos.scene.traffic); with textures
+    from library (default: the one in params.textures)."""
     library = load_library(params.textures) if library is None else library
     nodes: dict[str, Node] = {}
     colors: dict[str, RGB] = {f"lane_{k}": tuple(v) for k, v in params.lane_colors.items()}
@@ -136,6 +139,10 @@ def scene_nodes(xodr: Union[str, Path, etree._Element, None], meshes: list[Union
         if params.signals:
             prims, extra = signal_primitives(root, evals, frozenset(library.signs))
             nodes["signals"] = Node("signals", prims)
+        if traffic is not None and traffic.cars > 0:
+            cars, car_materials = traffic_nodes(root, traffic, evals)
+            nodes.update({car.name: car for car in cars})
+            extra = extra + car_materials
     for mesh in meshes:
         if mesh.name == "ground" and isinstance(mesh, IndexedMesh):
             textured = {"ground_land", "ground_vegetation"} <= set(library.materials)
@@ -167,8 +174,9 @@ def scene_nodes(xodr: Union[str, Path, etree._Element, None], meshes: list[Union
 
 def export_glb(path: Union[str, Path], xodr: Union[str, Path, etree._Element, None],
                meshes: list[Union[Mesh, IndexedMesh]], params: GltfParams = GltfParams(),
-               evals: Optional[dict] = None) -> None:
-    """Write the scene (lanes, marks and signals of the .xodr and the scene meshes) to one .glb."""
-    nodes, materials = scene_nodes(xodr, meshes, params, evals)
+               evals: Optional[dict] = None, traffic: Optional[TrafficParams] = None) -> None:
+    """Write the scene (lanes, marks and signals of the .xodr, the scene meshes and driving
+    cars) to one .glb."""
+    nodes, materials = scene_nodes(xodr, meshes, params, evals, traffic=traffic)
     origin = write_glb(path, nodes, materials)
     log.info("glTF origin (subtracted from every point) [m]: %.0f %.0f %.0f", *origin)

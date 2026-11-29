@@ -143,3 +143,20 @@ def test_drive_check_still_catches_a_jump(tmp_path):
     # 0.3 m sideways within a 0.5 m step: sqrt(0.5^2 + 0.3^2) - 0.5 = 0.083 m longer
     assert not jumped.ok and jumped.max_jump == pytest.approx(0.083, abs=0.01)
     assert sum(not r.ok for r in results.values()) == 1
+
+
+def test_a_cut_median_never_steps_to_absent():
+    from kadmos.geometry.profiles import WidthPiece, _close
+
+    def taper(w: float) -> float:
+        return 20.0
+
+    # a cut left the median at full width up to 128 m, then absent (a taper in its zone was left out)
+    pieces = [WidthPiece(0.0, 60.0, 1.5, 1.5), WidthPiece(60.0, 128.0, 1.5, 1.5)]
+    closed = _close(pieces, 217.0, taper)
+    assert closed[-1] == WidthPiece(108.0, 128.0, 1.5, 0.0)
+    assert closed[0].s0 == 0.0 and closed[0].w0 == 1.5  # the road's start stays as it was
+    # a run starting inside the road widens from 0; a short varying piece tapers as a whole
+    closed = _close([WidthPiece(30.0, 40.0, 1.0, 1.5), WidthPiece(40.0, 100.0, 1.5, 1.5)], 100.0, taper)
+    assert closed[0] == WidthPiece(30.0, 40.0, 0.0, 1.5) and closed[-1].s1 == 100.0
+    assert _close([WidthPiece(0.0, 50.0, 1.5, 0.0)], 100.0, taper) == [WidthPiece(0.0, 50.0, 1.5, 0.0)]

@@ -66,9 +66,43 @@ class Primitive:
 
 
 @dataclass
+class Keyframes:
+    """A node's motion: at each time [s], its position (world, z-up) and its rotation as a
+    quaternion (x, y, z, w) in glTF's y-up axes. Linear interpolation between keys. Without
+    positions only the rotation is animated (a model's part: in its parent's frame)."""
+
+    times: np.ndarray  # (k,), increasing
+    positions: Optional[np.ndarray]  # (k, 3) or None
+    rotations: np.ndarray  # (k, 4)
+
+
+@dataclass(frozen=True)
+class Model:
+    """A glTF scene to place under nodes (a vehicle): its JSON and binary chunk, read with
+    read_glb, in the node's frame; credit: its licence and copyrights, for the .glb's
+    asset.copyright. One buffer (the binary chunk), as GLB files have."""
+
+    key: str
+    doc: dict
+    blob: bytes
+    credit: str = ""
+
+
+@dataclass
 class Node:
+    """Primitives in world coordinates; with motion, in the node's own frame (z-up, x
+    forward) instead, placed by the keyframes. model: a glTF scene hung under the node
+    (imported once per key, its meshes shared by every node that uses it). paint: base
+    colours (sRGB) for model materials by name, a copy of each material per colour (the
+    meshes using them copied too, their vertex data shared). parts: rotations of model
+    nodes by name (Keyframes without positions), replacing their own."""
+
     name: str
     primitives: list[Primitive] = field(default_factory=list)
+    motion: Optional[Keyframes] = None
+    model: Optional[Model] = None
+    paint: dict[str, RGB] = field(default_factory=dict)
+    parts: dict[str, Keyframes] = field(default_factory=dict)
 
 
 def from_mesh(mesh: Union[Mesh, IndexedMesh], material: str, planar_uv: bool = False) -> Primitive:
@@ -89,8 +123,9 @@ def from_mesh(mesh: Union[Mesh, IndexedMesh], material: str, planar_uv: bool = F
 
 
 def scene_origin(nodes: list[Node]) -> np.ndarray:
-    """Centre of the bounding box of every position, rounded to whole metres."""
-    pts = [p.positions for n in nodes for p in n.primitives if len(p.positions)]
+    """Centre of the bounding box of every position (of nodes without motion), rounded to
+    whole metres."""
+    pts = [p.positions for n in nodes if n.motion is None for p in n.primitives if len(p.positions)]
     if not pts:
         return np.zeros(3)
     allp = np.vstack(pts)
@@ -155,7 +190,8 @@ def write_glb(path: Union[str, Path], nodes: list[Node], materials: list[Materia
         raw = np.ascontiguousarray(data).tobytes()
         while len(blob) % 4:
             blob.append(0)
-        views.append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(raw), "target": target})
+        view = {"buffer": 0, "byteOffset": len(blob), "byteLength": len(raw)}
+        views.append({**view, "target": target} if target else view)  # animation data: no target
         blob.extend(raw)
         acc = {"bufferView": len(views) - 1, "componentType": UINT if data.dtype == np.uint32 else FLOAT,
                "count": int(data.shape[0]), "type": kind}
@@ -166,7 +202,158 @@ def write_glb(path: Union[str, Path], nodes: list[Node], materials: list[Materia
         return len(accessors) - 1
 
     gl_meshes, gl_nodes = [], []
+    channels: list[dict] = []
+    anim_samplers: list[dict] = []
+    roots: list[int] = []
+    model_materials: list[dict] = []
+    imported: dict[str, dict] = {}  # model key -> its mesh index map and node templates
+    used_extensions: set[str] = set()
+    credits: list[str] = []
+
+    def import_model(model: Model) -> dict:
+        """The model's buffer views, accessors, images, samplers, textures, materials and
+        meshes appended once, re-indexed; returns its mesh map and scene roots."""
+        d = model.doc
+        if len(d.get("buffers", [])) > 1:
+            raise ValueError(f"model {model.key}: more than one buffer")
+        view_map = []
+        for v in d.get("bufferViews", []):
+            raw = model.blob[v.get("byteOffset", 0):v.get("byteOffset", 0) + v["byteLength"]]
+            new = add_bytes(raw)
+            views[new].update({k: v[k] for k in ("byteStride", "target") if k in v})
+            view_map.append(new)
+        acc_map = []
+        for a in d.get("accessors", []):
+            a = dict(a)
+            if "bufferView" in a:
+                a["bufferView"] = view_map[a["bufferView"]]
+            if "sparse" in a:
+                raise ValueError(f"model {model.key}: sparse accessors are not supported")
+            accessors.append(a)
+            acc_map.append(len(accessors) - 1)
+        image_map = []
+        for im in d.get("images", []):
+            im = dict(im)
+            if "bufferView" in im:
+                im["bufferView"] = view_map[im["bufferView"]]
+            images.append(im)
+            image_map.append(len(images) - 1)
+        sampler_map = []
+        for sm in d.get("samplers", []):
+            samplers.append(dict(sm))
+            sampler_map.append(len(samplers) - 1)
+        tex_map = []
+        for t in d.get("textures", []):
+            t = dict(t)
+            if "source" in t:
+                t["source"] = image_map[t["source"]]
+            if "sampler" in t:
+                t["sampler"] = sampler_map[t["sampler"]]
+            textures.append(t)
+            tex_map.append(len(textures) - 1)
+
+        def retexture(value):
+            """Texture indices in a material (textureInfo objects, also in extensions)."""
+            if isinstance(value, dict):
+                return {k: (tex_map[v] if k == "index" and isinstance(v, int) else retexture(v))
+                        for k, v in value.items()}
+            if isinstance(value, list):
+                return [retexture(v) for v in value]
+            return value
+
+        mat_map = []
+        for m in d.get("materials", []):
+            model_materials.append(retexture(m))
+            mat_map.append(len(materials) + len(model_materials) - 1)
+        mesh_map = []
+        for mesh in d.get("meshes", []):
+            prims = []
+            for p in mesh["primitives"]:
+                p = dict(p)
+                p["attributes"] = {k: acc_map[v] for k, v in p["attributes"].items()}
+                if "indices" in p:
+                    p["indices"] = acc_map[p["indices"]]
+                if "material" in p:
+                    p["material"] = mat_map[p["material"]]
+                if "targets" in p:
+                    p["targets"] = [{k: acc_map[v] for k, v in t.items()} for t in p["targets"]]
+                prims.append(p)
+            gl_meshes.append({**mesh, "primitives": prims})
+            mesh_map.append(len(gl_meshes) - 1)
+        used_extensions.update(d.get("extensionsUsed", []))
+        if model.credit:
+            credits.append(model.credit)
+        return {"meshes": mesh_map, "materials": mat_map, "roots": d["scenes"][d.get("scene", 0)]["nodes"]}
+
+    variants: dict[tuple, list[int]] = {}  # (model key, paint) -> mesh map
+
+    def painted(model: Model, paint: dict[str, RGB]) -> list[int]:
+        """The model's mesh map with paint: its materials of those names copied with the new
+        base colour, the meshes using them copied onto the copies (accessors shared)."""
+        base = imported[model.key]
+        key = (model.key, tuple(sorted(paint.items())))
+        if not paint:
+            return base["meshes"]
+        if key not in variants:
+            swap = {}
+            for i, src_mat in enumerate(model.doc.get("materials", [])):
+                colour = paint.get(src_mat.get("name"))
+                if colour is None:
+                    continue
+                k = base["materials"][i]
+                src = model_materials[k - len(materials)]
+                pbr = dict(src.get("pbrMetallicRoughness", {}))
+                alpha = float(pbr.get("baseColorFactor", [1.0] * 4)[3])
+                pbr["baseColorFactor"] = [*map(float, linear(colour)), alpha]
+                tag = "".join(f"{round(255 * c):02x}" for c in colour)
+                model_materials.append({**src, "name": f"{src_mat.get('name')}_{tag}", "pbrMetallicRoughness": pbr})
+                swap[k] = len(materials) + len(model_materials) - 1
+            mesh_map = []
+            for k in base["meshes"]:
+                prims = gl_meshes[k]["primitives"]
+                if not any(p.get("material") in swap for p in prims):
+                    mesh_map.append(k)
+                    continue
+                gl_meshes.append({**gl_meshes[k], "primitives": [
+                    {**p, "material": swap[p["material"]]} if p.get("material") in swap else p for p in prims]})
+                mesh_map.append(len(gl_meshes) - 1)
+            variants[key] = mesh_map
+        return variants[key]
+
+    def instance(model: Model, index: int, meshes: list[int], named: dict[str, int]) -> int:
+        """A copy of the model's node index (and its subtree) in gl_nodes, with meshes as the
+        mesh map; its new index. named: copied node indices by name."""
+        src = model.doc["nodes"][index]
+        out = {k: src[k] for k in ("name", "translation", "rotation", "scale", "matrix") if k in src}
+        if "mesh" in src:
+            out["mesh"] = meshes[src["mesh"]]
+        gl_nodes.append(out)
+        k = len(gl_nodes) - 1
+        if "name" in src:
+            named.setdefault(src["name"], k)
+        if src.get("children"):
+            out["children"] = [instance(model, c, meshes, named) for c in src["children"]]
+        return k
+
+    animated: dict[int, dict[str, int]] = {}  # id(Keyframes) -> its samplers by path
+
+    def animate(index: int, m: Keyframes) -> None:
+        """Channels moving node index by m (samplers shared by nodes with the same m)."""
+        if id(m) not in animated:
+            times = add(np.asarray(m.times, np.float32).reshape(-1, 1), "SCALAR", 0, True)
+            outputs = [("rotation", np.asarray(m.rotations, np.float32), "VEC4")]
+            if m.positions is not None:
+                moved = _y_up(np.asarray(m.positions, float) - origin).astype(np.float32)
+                outputs.insert(0, ("translation", moved, "VEC3"))
+            animated[id(m)] = {}
+            for channel, values, kind in outputs:
+                anim_samplers.append({"input": times, "output": add(values, kind, 0), "interpolation": "LINEAR"})
+                animated[id(m)][channel] = len(anim_samplers) - 1
+        for channel, sampler in animated[id(m)].items():
+            channels.append({"sampler": sampler, "target": {"node": index, "path": channel}})
+
     for node in nodes:
+        local = np.zeros(3) if node.motion is not None else origin  # moving nodes: own frame
         prims = []
         for p in node.primitives:
             if len(p.indices) < 3:
@@ -174,7 +361,7 @@ def write_glb(path: Union[str, Path], nodes: list[Node], materials: list[Materia
             if p.material not in mat_index:
                 raise ValueError(f"primitive of {node.name!r} names unknown material {p.material!r}")
             attrs = {
-                "POSITION": add(_y_up(p.positions - origin).astype(np.float32), "VEC3", ARRAY_BUFFER, True),
+                "POSITION": add(_y_up(p.positions - local).astype(np.float32), "VEC3", ARRAY_BUFFER, True),
                 "NORMAL": add(_y_up(p.normals).astype(np.float32), "VEC3", ARRAY_BUFFER),
             }
             if p.uvs is not None:
@@ -184,9 +371,33 @@ def write_glb(path: Union[str, Path], nodes: list[Node], materials: list[Materia
             prims.append({"attributes": attrs, "indices": add(np.asarray(p.indices, np.uint32), "SCALAR",
                                                               ELEMENT_ARRAY_BUFFER),
                           "material": mat_index[p.material], "mode": 4})
+        if not prims and node.model is None:
+            continue
+        gl_node: dict = {"name": node.name}
         if prims:
             gl_meshes.append({"name": node.name, "primitives": prims})
-            gl_nodes.append({"name": node.name, "mesh": len(gl_meshes) - 1})
+            gl_node["mesh"] = len(gl_meshes) - 1
+        index = len(gl_nodes)
+        gl_nodes.append(gl_node)
+        roots.append(index)
+        named: dict[str, int] = {}
+        if node.model is not None:
+            if node.model.key not in imported:
+                imported[node.model.key] = import_model(node.model)
+            meshes = painted(node.model, node.paint)
+            gl_node["children"] = [instance(node.model, r, meshes, named)
+                                   for r in imported[node.model.key]["roots"]]
+        if node.motion is not None:
+            m = node.motion
+            if m.positions is not None:
+                gl_node["translation"] = [float(v) for v in _y_up(np.asarray(m.positions[:1], float) - origin)[0]]
+            gl_node["rotation"] = [float(v) for v in m.rotations[0]]
+            animate(index, m)
+        for part, m in sorted(node.parts.items()):
+            if part not in named:
+                raise ValueError(f"node {node.name!r}: its model has no part {part!r}")
+            gl_nodes[named[part]]["rotation"] = [float(v) for v in m.rotations[0]]
+            animate(named[part], m)
 
     gl_materials = []
     for m in materials:
@@ -206,16 +417,23 @@ def write_glb(path: Union[str, Path], nodes: list[Node], materials: list[Materia
     doc: dict = {
         "asset": {"version": "2.0", "generator": "kadmos"},
         "scene": 0,
-        "scenes": [{"name": "kadmos", "nodes": list(range(len(gl_nodes))),
-                    "extras": {"kadmos_origin": [float(v) for v in origin]}}],
-        "nodes": gl_nodes, "meshes": gl_meshes, "materials": gl_materials,
+        "scenes": [{"name": "kadmos", "nodes": roots,
+                    "extras": {"kadmos_origin": [float(v) for v in origin],
+                               **({"kadmos_credits": credits} if credits else {})}}],
+        "nodes": gl_nodes, "meshes": gl_meshes, "materials": gl_materials + model_materials,
         "accessors": accessors, "bufferViews": views,
         "buffers": [{"byteLength": len(blob)}],
     }
     if images:
         doc["images"], doc["textures"], doc["samplers"] = images, textures, samplers
+    if channels:
+        doc["animations"] = [{"name": "traffic", "channels": channels, "samplers": anim_samplers}]
+    if credits:
+        doc["asset"]["copyright"] = "Vehicle models: " + " | ".join(credits)
     if transform_used:
-        doc["extensionsUsed"] = ["KHR_texture_transform"]
+        used_extensions.add("KHR_texture_transform")
+    if used_extensions:
+        doc["extensionsUsed"] = sorted(used_extensions)
     while len(blob) % 4:
         blob.append(0)
     js = json.dumps(doc, separators=(",", ":")).encode()

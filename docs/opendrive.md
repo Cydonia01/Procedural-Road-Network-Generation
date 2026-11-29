@@ -194,7 +194,12 @@ movement**:
     banned exit stays reachable from the approach by another way;
   - a sign 209 / 214 at the stop line says what the approach keeps (209-20
     right only, 214 straight and right, ...);
-  - sidecar `banned`: junction, from / to road end, reason.
+  - sidecar `banned`: junction, from / to road end, reason;
+  - an approach whose left turns are all banned gets **no pocket**: the
+    builder decides the bans, then rebuilds those roads without their pocket
+    (`pocket_ends(skip=...)`), so no full-width lane ends at a junction
+    without a movement. The bans do not depend on the pockets, so they stay
+    the same.
 - **Lane arrows** (Z 297): `roadMark` objects drawn as white lines, 20 m
   before the stop line in each incoming lane of an approach with 2 or more
   lanes, at junctions with priority control or lights, shaped by the lane's

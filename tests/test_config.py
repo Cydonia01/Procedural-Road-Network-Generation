@@ -25,6 +25,7 @@ from kadmos.scene.buildings import BuildingParams
 from kadmos.scene.export import GltfParams
 from kadmos.scene.ground import GroundParams
 from kadmos.scene.structures import StructureParams
+from kadmos.scene.traffic import TrafficParams
 
 
 @pytest.mark.parametrize("params_type, keys", [
@@ -34,6 +35,7 @@ from kadmos.scene.structures import StructureParams
     (GroundParams, ("ground",)),
     (StructureParams, ("structures",)),
     (GltfParams, ("gltf",)),
+    (TrafficParams, ("traffic",)),
     (GeometryMetricsParams, ("metrics",)),
     (NetworkMetricsParams, ("network_metrics",)),
     (DesignParams, ("design",)),

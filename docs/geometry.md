@@ -114,6 +114,9 @@ side lanes (parking, bike lanes, shoulders, curbs, sidewalks).
   each way. Loops (roundabout rings and cul-de-sac bulbs, from the graph
   metadata) have none. They taper out to end `median_end` (5 m) before every
   junction, so the [junction trims](#junction-trims) do not count them.
+  Wherever a median stops inside a road (a junction cut that leaves out the
+  taper to a narrower median, for example), it tapers to 0 there instead of
+  stepping from its width to absent.
 - **Too-short edges.** A pocket widens its arm and so the trims beside it,
   which generators (unaware of cross-sections) can't foresee. With HD maps on,
   `pipeline` and `build-xodr` run the

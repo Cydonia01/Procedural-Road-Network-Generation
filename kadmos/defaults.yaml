@@ -273,6 +273,16 @@ gltf:  # Blender export (.glb): `export-gltf`, `pipeline --gltf` (kadmos/scene/e
     border: [0.55, 0.55, 0.55]
     other: [0.5, 0.45, 0.4]          # every other lane type (lane_other)
 
+traffic:  # cars driving in the .glb (animated; kadmos/scene/traffic.py): `export-gltf --cars`, `pipeline --gltf --cars`
+  cars: 0                  # number of cars (0: none)
+  duration: 120.0          # animation length [s]
+  spacing: 30.0            # cars start at least this far apart [m]
+  default_speed: 13.9      # on roads without a speed limit [m/s] (50 km/h)
+  rate: 10.0               # keyframes per second [1/s]
+  step: 2.0                # lane centres sampled this often [m]
+  vehicles: assets/vehicles   # vehicle models from scripts/fetch_vehicles.py (none there: low-poly cars)
+  vehicle_categories: [car, van]  # model categories to drive (openx-assets: car, van, truck)
+
 structures:  # bridge decks and piers in the scene (kadmos/scene/structures.py)
   enabled: true
   deck_depth: 1.0          # deck below the road surface [m] (grade_separation clearance: 5 m + 1 m deck)

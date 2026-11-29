@@ -174,6 +174,7 @@ Any glTF viewer then shows the textured scene. Each `.glb` grows by about
 ```bash
 blender -b --python scripts/blender_scene.py -- NET.glb --blend NET.blend [--render NET.png]
         [--engine eevee|cycles] [--samples N] [--size W H] [--camera=X,Y,Z,TX,TY,TZ]
+        [--follow N] [--frame F] [--fps 24]
 ```
 
 Use `flatpak run org.blender.Blender` for `blender` with the Flatpak, and
@@ -192,6 +193,77 @@ The script imports the `.glb` and adds what glTF has no place for:
 
 It then saves a `.blend` and/or renders one image. Cycles renders without a
 GPU; EEVEE needs one.
+
+### Cars
+
+`--cars N` (with `export-gltf`, or `pipeline --gltf`) adds N cars that drive
+through the city as glTF animations (`traffic.py`, parameters under
+`traffic:`). They are for presentation only, like the cars of esmini's
+viewer: each follows lane centres and takes a random way at each junction,
+and does not see other cars, signals or right of way.
+
+- **Lane graph.** Built from the `.xodr`'s links: lane links between lane
+  sections, road links with their contact points, and junction connections
+  onto connecting roads. Right-hand traffic: lanes with negative ids run in
+  +s. Lanes from which every way ends (a lane that tapers out, a road that
+  ends, a turn pocket without a turn) are cut off, so cars keep driving.
+- **Routes.** Cars start on driving lanes outside junctions, at least
+  `traffic.spacing` (30 m) apart. Each drives at its road's `<speed>` for
+  `traffic.duration` (120 s), keyed `traffic.rate` (10) times a second,
+  heading and pitch along its lane. Routes are deterministic for `--seed`.
+- **Models.** Real vehicles from
+  [openx-assets](https://github.com/vevalabs/openx-assets): 28 cars, 6 vans
+  and 3 trucks in their own materials. Download them once per checkout:
+
+  ```bash
+  python scripts/fetch_vehicles.py    # into assets/vehicles/ (git-ignored, 40 MB)
+  ```
+
+  The script downloads release `20261015` (`openx-assets-glb.zip`), checks
+  it against a pinned sha256, and writes `manifest.json` with each model's
+  name, category, length, licence and copyrights.
+  - Each car gets a seeded random model of `traffic.vehicle_categories`
+    (`car`, `van`). The routes don't depend on the models.
+  - The models are already in the car frame (x forward, origin on the
+    ground). Each one is imported into the `.glb` once, and its node tree
+    hangs under every car object that uses it (`car_NNN_<model>`).
+  - **Body colours.** Each car gets a seeded random paint, in about the
+    shares seen on real roads: white, black, silver and grey most often,
+    then blue, red, green and beige, and sometimes the model's own colour.
+    The paint is the model's `Body` material. For each colour the `.glb`
+    holds a copy of it (`Body_<rrggbb>`) and of the meshes that use it;
+    their vertex data stays shared. The colours don't change the routes or
+    the models.
+  - **Wheels.** The wheels (`Grp_Wheel_[Steering_]Rotating_<axle>_<side>`)
+    roll with the distance the car has driven: angle = distance / radius,
+    the radius being the hub's height. Their keys are close enough that a
+    wheel never turns more than 1.5 rad between two, so the interpolation
+    always turns it forwards. That makes about 2 MB of keys for 20 cars
+    over 120 s. Like any film, a playback at 24 frames per second can show
+    fast wheels turning slowly or backwards (the wagon-wheel effect).
+  - Without the models (`traffic.vehicles`; `$KADMOS_VEHICLES`, `off`), the
+    cars are low-poly boxes in six colours (`car_NNN`).
+- **Credits.** The models are `MPL-2.0 AND CC-BY-4.0`; most derive from
+  Sketchfab works under CC BY 4.0. **Credit their authors wherever you show
+  renders or videos.**
+  - The `.glb` carries the credits of the models it uses, in
+    `asset.copyright` and the scene extras (`kadmos_credits`).
+  - The scene script prints them and keeps them in a text block named
+    *Credits* in the `.blend`.
+  - The licence texts are in `assets/vehicles/LICENSES/`.
+
+In Blender:
+
+- **Space** plays the animation, looping; the scene script sets the
+  timeline to its length.
+- The viewport stays yours: orbit, pan, or fly / walk mode (Shift+\`).
+- `--follow N` adds a camera riding behind car N (Numpad 0 looks through
+  it). Use `--frame F` to render that moment.
+
+```bash
+python -m cli pipeline lsystem --preset hill_town --maps --gltf --cars 20 -o hills
+flatpak run org.blender.Blender --python $PWD/scripts/blender_scene.py -- $PWD/out/<hash>/hills.glb --follow 0
+```
 
 ### What the .glb holds
 
