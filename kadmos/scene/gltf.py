@@ -68,10 +68,11 @@ class Primitive:
 @dataclass
 class Keyframes:
     """A node's motion: at each time [s], its position (world, z-up) and its rotation as a
-    quaternion (x, y, z, w) in glTF's y-up axes. Linear interpolation between keys."""
+    quaternion (x, y, z, w) in glTF's y-up axes. Linear interpolation between keys. Without
+    positions only the rotation is animated (a model's part: in its parent's frame)."""
 
     times: np.ndarray  # (k,), increasing
-    positions: np.ndarray  # (k, 3)
+    positions: Optional[np.ndarray]  # (k, 3) or None
     rotations: np.ndarray  # (k, 4)
 
 
@@ -91,12 +92,17 @@ class Model:
 class Node:
     """Primitives in world coordinates; with motion, in the node's own frame (z-up, x
     forward) instead, placed by the keyframes. model: a glTF scene hung under the node
-    (imported once per key, its meshes shared by every node that uses it)."""
+    (imported once per key, its meshes shared by every node that uses it). paint: base
+    colours (sRGB) for model materials by name, a copy of each material per colour (the
+    meshes using them copied too, their vertex data shared). parts: rotations of model
+    nodes by name (Keyframes without positions), replacing their own."""
 
     name: str
     primitives: list[Primitive] = field(default_factory=list)
     motion: Optional[Keyframes] = None
     model: Optional[Model] = None
+    paint: dict[str, RGB] = field(default_factory=dict)
+    parts: dict[str, Keyframes] = field(default_factory=dict)
 
 
 def from_mesh(mesh: Union[Mesh, IndexedMesh], material: str, planar_uv: bool = False) -> Primitive:
@@ -277,19 +283,74 @@ def write_glb(path: Union[str, Path], nodes: list[Node], materials: list[Materia
         used_extensions.update(d.get("extensionsUsed", []))
         if model.credit:
             credits.append(model.credit)
-        return {"meshes": mesh_map, "roots": d["scenes"][d.get("scene", 0)]["nodes"]}
+        return {"meshes": mesh_map, "materials": mat_map, "roots": d["scenes"][d.get("scene", 0)]["nodes"]}
 
-    def instance(model: Model, index: int) -> int:
-        """A copy of the model's node index (and its subtree) in gl_nodes; its new index."""
+    variants: dict[tuple, list[int]] = {}  # (model key, paint) -> mesh map
+
+    def painted(model: Model, paint: dict[str, RGB]) -> list[int]:
+        """The model's mesh map with paint: its materials of those names copied with the new
+        base colour, the meshes using them copied onto the copies (accessors shared)."""
+        base = imported[model.key]
+        key = (model.key, tuple(sorted(paint.items())))
+        if not paint:
+            return base["meshes"]
+        if key not in variants:
+            swap = {}
+            for i, src_mat in enumerate(model.doc.get("materials", [])):
+                colour = paint.get(src_mat.get("name"))
+                if colour is None:
+                    continue
+                k = base["materials"][i]
+                src = model_materials[k - len(materials)]
+                pbr = dict(src.get("pbrMetallicRoughness", {}))
+                alpha = float(pbr.get("baseColorFactor", [1.0] * 4)[3])
+                pbr["baseColorFactor"] = [*map(float, linear(colour)), alpha]
+                tag = "".join(f"{round(255 * c):02x}" for c in colour)
+                model_materials.append({**src, "name": f"{src_mat.get('name')}_{tag}", "pbrMetallicRoughness": pbr})
+                swap[k] = len(materials) + len(model_materials) - 1
+            mesh_map = []
+            for k in base["meshes"]:
+                prims = gl_meshes[k]["primitives"]
+                if not any(p.get("material") in swap for p in prims):
+                    mesh_map.append(k)
+                    continue
+                gl_meshes.append({**gl_meshes[k], "primitives": [
+                    {**p, "material": swap[p["material"]]} if p.get("material") in swap else p for p in prims]})
+                mesh_map.append(len(gl_meshes) - 1)
+            variants[key] = mesh_map
+        return variants[key]
+
+    def instance(model: Model, index: int, meshes: list[int], named: dict[str, int]) -> int:
+        """A copy of the model's node index (and its subtree) in gl_nodes, with meshes as the
+        mesh map; its new index. named: copied node indices by name."""
         src = model.doc["nodes"][index]
         out = {k: src[k] for k in ("name", "translation", "rotation", "scale", "matrix") if k in src}
         if "mesh" in src:
-            out["mesh"] = imported[model.key]["meshes"][src["mesh"]]
+            out["mesh"] = meshes[src["mesh"]]
         gl_nodes.append(out)
         k = len(gl_nodes) - 1
+        if "name" in src:
+            named.setdefault(src["name"], k)
         if src.get("children"):
-            out["children"] = [instance(model, c) for c in src["children"]]
+            out["children"] = [instance(model, c, meshes, named) for c in src["children"]]
         return k
+
+    animated: dict[int, dict[str, int]] = {}  # id(Keyframes) -> its samplers by path
+
+    def animate(index: int, m: Keyframes) -> None:
+        """Channels moving node index by m (samplers shared by nodes with the same m)."""
+        if id(m) not in animated:
+            times = add(np.asarray(m.times, np.float32).reshape(-1, 1), "SCALAR", 0, True)
+            outputs = [("rotation", np.asarray(m.rotations, np.float32), "VEC4")]
+            if m.positions is not None:
+                moved = _y_up(np.asarray(m.positions, float) - origin).astype(np.float32)
+                outputs.insert(0, ("translation", moved, "VEC3"))
+            animated[id(m)] = {}
+            for channel, values, kind in outputs:
+                anim_samplers.append({"input": times, "output": add(values, kind, 0), "interpolation": "LINEAR"})
+                animated[id(m)][channel] = len(anim_samplers) - 1
+        for channel, sampler in animated[id(m)].items():
+            channels.append({"sampler": sampler, "target": {"node": index, "path": channel}})
 
     for node in nodes:
         local = np.zeros(3) if node.motion is not None else origin  # moving nodes: own frame
@@ -319,21 +380,24 @@ def write_glb(path: Union[str, Path], nodes: list[Node], materials: list[Materia
         index = len(gl_nodes)
         gl_nodes.append(gl_node)
         roots.append(index)
+        named: dict[str, int] = {}
         if node.model is not None:
             if node.model.key not in imported:
                 imported[node.model.key] = import_model(node.model)
-            gl_node["children"] = [instance(node.model, r) for r in imported[node.model.key]["roots"]]
+            meshes = painted(node.model, node.paint)
+            gl_node["children"] = [instance(node.model, r, meshes, named)
+                                   for r in imported[node.model.key]["roots"]]
         if node.motion is not None:
             m = node.motion
-            moved = _y_up(np.asarray(m.positions, float) - origin).astype(np.float32)
-            turned = np.asarray(m.rotations, np.float32)
-            gl_node["translation"] = [float(v) for v in moved[0]]
-            gl_node["rotation"] = [float(v) for v in turned[0]]
-            times = add(np.asarray(m.times, np.float32).reshape(-1, 1), "SCALAR", 0, True)
-            for channel, values, kind in (("translation", moved, "VEC3"), ("rotation", turned, "VEC4")):
-                anim_samplers.append({"input": times, "output": add(values, kind, 0), "interpolation": "LINEAR"})
-                channels.append({"sampler": len(anim_samplers) - 1,
-                                 "target": {"node": index, "path": channel}})
+            if m.positions is not None:
+                gl_node["translation"] = [float(v) for v in _y_up(np.asarray(m.positions[:1], float) - origin)[0]]
+            gl_node["rotation"] = [float(v) for v in m.rotations[0]]
+            animate(index, m)
+        for part, m in sorted(node.parts.items()):
+            if part not in named:
+                raise ValueError(f"node {node.name!r}: its model has no part {part!r}")
+            gl_nodes[named[part]]["rotation"] = [float(v) for v in m.rotations[0]]
+            animate(named[part], m)
 
     gl_materials = []
     for m in materials:

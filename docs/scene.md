@@ -227,6 +227,20 @@ and does not see other cars, signals or right of way.
   - The models are already in the car frame (x forward, origin on the
     ground). Each one is imported into the `.glb` once, and its node tree
     hangs under every car object that uses it (`car_NNN_<model>`).
+  - **Body colours.** Each car gets a seeded random paint, in about the
+    shares seen on real roads: white, black, silver and grey most often,
+    then blue, red, green and beige, and sometimes the model's own colour.
+    The paint is the model's `Body` material. For each colour the `.glb`
+    holds a copy of it (`Body_<rrggbb>`) and of the meshes that use it;
+    their vertex data stays shared. The colours don't change the routes or
+    the models.
+  - **Wheels.** The wheels (`Grp_Wheel_[Steering_]Rotating_<axle>_<side>`)
+    roll with the distance the car has driven: angle = distance / radius,
+    the radius being the hub's height. Their keys are close enough that a
+    wheel never turns more than 1.5 rad between two, so the interpolation
+    always turns it forwards. That makes about 2 MB of keys for 20 cars
+    over 120 s. Like any film, a playback at 24 frames per second can show
+    fast wheels turning slowly or backwards (the wagon-wheel effect).
   - Without the models (`traffic.vehicles`; `$KADMOS_VEHICLES`, `off`), the
     cars are low-poly boxes in six colours (`car_NNN`).
 - **Credits.** The models are `MPL-2.0 AND CC-BY-4.0`; most derive from

@@ -21,7 +21,9 @@ signals or right of way.
   animation loops in a player.
 - **Cars.** openx-assets vehicle models (kadmos.scene.vehicles, downloaded by
   scripts/fetch_vehicles.py), a seeded random one of ``vehicle_categories``
-  per car; without them low-poly boxes (body, cabin, wheels) in a few
+  per car, in a random body colour (BODY_PAINTS, about as common as on real
+  roads; sometimes the model's own), its wheels rolling with the distance
+  driven; without them low-poly boxes (body, cabin, wheels) in a few
   colours, about 4.4 m long. Both in the car frame: x forward, origin on the
   road under the car's middle.
 
@@ -42,7 +44,7 @@ from kadmos.config import DEFAULTS, section
 from kadmos.scene.gltf import Keyframes, Material, Model, Node, Primitive
 from kadmos.scene.roads import frame, lane_borders, samples
 from kadmos.scene.signals import Soup, box
-from kadmos.scene.vehicles import load_vehicles, pick
+from kadmos.scene.vehicles import BODY, Wheel, load_vehicles, pick, wheels
 from kadmos.validate.continuity import RoadEval
 
 log = logging.getLogger(__name__)
@@ -50,9 +52,15 @@ log = logging.getLogger(__name__)
 _D = section(DEFAULTS, "traffic")
 LaneKey = tuple[str, int, int]  # road id, lane section index, lane id
 MODEL_SALT = 8  # seeds the vehicle model choice apart from the routes
+PAINT_SALT = 9  # seeds the body colours apart from the routes and models
+MAX_TURN = 1.5  # [rad] a wheel turns at most this much between keys (< pi: no wrong-way interpolation)
 RGB = tuple[float, float, float]
 PAINTS: list[RGB] = [(0.85, 0.85, 0.85), (0.1, 0.1, 0.12), (0.65, 0.08, 0.06), (0.1, 0.25, 0.6),
                      (0.55, 0.57, 0.6), (0.9, 0.75, 0.2)]
+BODY_PAINTS: list[tuple[Optional[RGB], float]] = [  # (sRGB colour or None: the model's own, weight)
+    (None, 0.15), ((0.92, 0.92, 0.9), 0.22), ((0.03, 0.03, 0.035), 0.18), ((0.62, 0.63, 0.65), 0.13),
+    ((0.3, 0.31, 0.33), 0.12), ((0.08, 0.18, 0.45), 0.08), ((0.6, 0.05, 0.04), 0.07),
+    ((0.1, 0.25, 0.15), 0.02), ((0.6, 0.52, 0.4), 0.03)]
 CAR_MATERIALS: dict[str, tuple[RGB, float, float]] = {  # name -> colour, roughness, metallic
     "car_glass": ((0.08, 0.1, 0.12), 0.1, 0.0),
     "car_tyre": ((0.04, 0.04, 0.04), 0.9, 0.0),
@@ -273,6 +281,44 @@ def quaternions(yaw: np.ndarray, pitch: np.ndarray) -> np.ndarray:
     return q
 
 
+def distances(r: Route, times: np.ndarray) -> np.ndarray:
+    """How far the car has driven along its route at each time [m]."""
+    driven = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(r.points, axis=0), axis=1))])
+    return np.interp(times, r.times, driven)
+
+
+def wheel_keys(r: Route, duration: float, rate: float, model_wheels: list[Wheel]) -> dict[str, Keyframes]:
+    """Rotations of the wheels rolling along the route, by node name: angle = distance /
+    radius about each wheel's axis, after its own rotation; keys every 1 / rate seconds or
+    closer, so that no wheel turns more than MAX_TURN between keys. Wheels alike share keys."""
+    if not model_wheels:
+        return {}
+    coarse = np.arange(0.0, duration + 1e-9, 1.0 / rate)
+    d = distances(r, coarse)
+    fastest = float(np.max(np.diff(d)) * rate) if len(d) > 1 else 0.0  # [m/s]
+    smallest = min(w.radius for w in model_wheels)
+    dt = min(1.0 / rate, MAX_TURN * smallest / fastest) if fastest > 0 else 1.0 / rate
+    times = np.arange(0.0, duration + 1e-9, dt)
+    d = distances(r, times)
+    out: dict[str, Keyframes] = {}
+    alike: dict[tuple, Keyframes] = {}
+    for w in model_wheels:
+        key = (round(w.radius, 4), *(round(v, 4) for v in w.axis), *(round(v, 4) for v in w.rest))
+        if key not in alike:
+            half = d / w.radius / 2
+            spin = np.column_stack([np.outer(np.sin(half), w.axis), np.cos(half)])
+            alike[key] = Keyframes(times, None, _multiply(spin, np.asarray(w.rest, float)))
+        out[w.node] = alike[key]
+    return out
+
+
+def _multiply(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Quaternion products a b (rows (x, y, z, w); b one quaternion): b's rotation, then a's."""
+    av, aw = a[:, :3], a[:, 3:]
+    bv, bw = b[:3], b[3]
+    return np.column_stack([aw * bv + bw * av + np.cross(av, bv), aw[:, 0] * bw - av @ bv])
+
+
 def car_primitives(paint: str) -> list[Primitive]:
     """A low-poly car in its own frame (x forward, y left, z up, origin on the road under
     its middle): body, cabin (glass) and four wheels."""
@@ -301,7 +347,10 @@ def traffic_nodes(root: etree._Element, params: TrafficParams = TrafficParams(),
     # models on a stream of their own: the routes stay the same with or without them
     models = pick(load_vehicles(params.vehicles), params.vehicle_categories, params.cars,
                   np.random.default_rng([params.seed, MODEL_SALT]))
-    loaded: dict[str, Model] = {}
+    paint_rng = np.random.default_rng([params.seed, PAINT_SALT])
+    weights = np.array([w for _, w in BODY_PAINTS])
+    paints = [BODY_PAINTS[int(i)][0] for i in paint_rng.choice(len(BODY_PAINTS), params.cars, p=weights / weights.sum())]
+    loaded: dict[str, tuple[Model, list[Wheel]]] = {}
     for _ in range(params.cars * 50):
         if len(nodes) == params.cars or not starts:
             break
@@ -323,8 +372,12 @@ def traffic_nodes(root: etree._Element, params: TrafficParams = TrafficParams(),
             nodes.append(Node(f"car_{k:03d}", car_primitives(f"car_paint_{k % len(PAINTS)}"), motion))
         else:
             if vehicle.name not in loaded:
-                loaded[vehicle.name] = vehicle.load()
-            nodes.append(Node(f"car_{k:03d}_{vehicle.name}", [], motion, loaded[vehicle.name]))
+                model = vehicle.load()
+                loaded[vehicle.name] = model, wheels(model)
+            model, model_wheels = loaded[vehicle.name]
+            paint = {BODY: paints[k]} if paints[k] is not None else {}
+            nodes.append(Node(f"car_{k:03d}_{vehicle.name}", [], motion, model, paint,
+                              wheel_keys(r, params.duration, params.rate, model_wheels)))
     if len(nodes) < params.cars:
         log.warning("traffic: room for %d of %d cars at %.0f m spacing", len(nodes), params.cars, params.spacing)
     used = {p.material for n in nodes for p in n.primitives}

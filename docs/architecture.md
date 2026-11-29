@@ -193,8 +193,8 @@ kadmos/
     gltf.py                binary glTF 2.0 writer (y-up, origin near the centre)
     export.py              the scene and the roads as one .glb (nodes, materials, UVs)
     textures.py            the texture library (scripts/fetch_textures.py) the .glb embeds
-    traffic.py             cars for the .glb: lane graph of the .xodr, routes, glTF animation keys
-    vehicles.py            the vehicle model library (openx-assets, scripts/fetch_vehicles.py) the cars use
+    traffic.py             cars for the .glb: lane graph of the .xodr, routes, glTF animation keys, paints, wheels
+    vehicles.py            the vehicle model library (openx-assets, scripts/fetch_vehicles.py) the cars use, their wheels
 scripts/                   standalone tools: fetch_textures.py (texture library, run once),
                            blender_scene.py (a .glb in Blender with sun, sky, camera, car timeline; .blend, render)
                            fetch_vehicles.py (openx-assets vehicle models, run once)
