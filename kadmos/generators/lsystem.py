@@ -66,11 +66,6 @@ tree of dead ends (suburbs). Dead ends of streets then become cul-de-sac
 bulbs with culdesac_prob, or in suburbs with suburb_culdesac_prob
 (kadmos.generators.transforms.culdesac), so traffic can turn around.
 
-Tunnels (stage C8, Parish & Mueller sec. 3.3): with tunnels on, a highway
-segment too steep over a hill is still allowed where a straight tunnel
-through it keeps max_grade, has at least tunnel_min_cover of ground over it
-and is at most max_tunnel_length long (listed in metadata["tunnels"]).
-
 Grade separation (stage C8): with highway_crossings "separated", highways
 are freeways: streets ignore them in the intersect, snap and crossing checks,
 so they pass under them without a junction (kadmos.geometry.grade_separation
@@ -284,9 +279,6 @@ class LSystemParams:
     # --- grade separation (stage C8) ------------------------------------------------------
     highway_crossings: HighwayCrossings = _D["highway_crossings"]  # streets cross highways at_grade | separated
     highway_max_grade: float = _D["highway_max_grade"]  # max rise / run of highways; 0 = max_grade
-    tunnels: bool = _D["tunnels"]  # highways may tunnel through hills too steep to climb
-    tunnel_min_cover: float = _D["tunnel_min_cover"]  # [m] of ground over a tunnel somewhere
-    max_tunnel_length: float = _D["max_tunnel_length"]  # [m] under ground
     # --- interchanges (stage C9) ---------------------------------------------------------
     interchanges: bool = _D["interchanges"]  # diamonds on freeways (highway_crossings: separated)
     interchange_spacing: float = _D["interchange_spacing"]  # [m] least distance between interchanges
@@ -363,9 +355,8 @@ class LSystemParams:
             raise ValueError("culdesac_prob and suburb_culdesac_prob must be in [0, 1]")
         if self.culdesac_radius <= 0 or self.culdesac_speed <= 0:
             raise ValueError("culdesac_radius and culdesac_speed must be positive")
-        if self.tunnel_min_cover <= 0 or self.max_tunnel_length <= 0 or self.highway_max_grade < 0:
-            raise ValueError("tunnel_min_cover and max_tunnel_length must be positive, "
-                             "highway_max_grade >= 0")
+        if self.highway_max_grade < 0:
+            raise ValueError("highway_max_grade must be >= 0")
         if self.interchanges and self.highway_crossings != "separated":
             raise ValueError("interchanges need highway_crossings: separated (freeways)")
         if self.interchange_spacing <= 0 or not 0.0 <= self.highway_lane_change_prob <= 1.0:
@@ -507,7 +498,6 @@ class _Growth:
         self.seq = 0
         self.maps = _MapView(maps, p)
         self.bridges: set[int] = set()
-        self.tunnels: set[int] = set()
         self.highway_phase = False
         self.deferred: list[tuple[int, int, int, int, float, int]] = []  # streets spawned by highways
         self.start_pt: Point = (p.start[0] * p.extent[0], p.start[1] * p.extent[1])
@@ -571,9 +561,6 @@ class _Growth:
         self.edge_index.remove(eid)
         mid = self.add_node(pt)
         first, second = self.add_edge(a, mid, axis, line), self.add_edge(mid, b, axis, line)
-        if eid in self.tunnels:  # the drape finds the stretches under ground
-            self.tunnels.discard(eid)
-            self.tunnels |= {first, second}
         if eid in self.bridges:  # only the pieces still over water stay bridges
             self.bridges.discard(eid)
             self.bridges |= {piece for piece, (u, v) in ((first, (a, mid)), (second, (mid, b)))
@@ -585,7 +572,6 @@ class _Growth:
         a, b, _ = self.edges.pop(eid)
         self.line_of.pop(eid, None)
         self.bridges.discard(eid)
-        self.tunnels.discard(eid)
         self.edge_index.remove(eid)
         for n in (a, b):
             self.adj[n].discard(eid)
@@ -661,7 +647,7 @@ class _Growth:
         rise = math.sqrt(p.curve_tortuosity ** 2 - 1.0)
         for eid in sorted(self.edges):
             a, b, axis = self.edges[eid]
-            if axis == HIGHWAY or eid in self.bridges or eid in self.tunnels or eid in self.fixed:
+            if axis == HIGHWAY or eid in self.bridges or eid in self.fixed:
                 continue
             pa, pb = self.pos[a], self.pos[b]
             length = math.dist(pa, pb)
@@ -1067,7 +1053,7 @@ class _Growth:
         for eid in hw:
             a, b, _ = self.edges[eid]
             pa, pb = np.array(self.pos[a]), np.array(self.pos[b])
-            if eid in self.bridges or eid in self.tunnels or np.linalg.norm(pb - pa) < 2 * p.min_segment_length:
+            if eid in self.bridges or np.linalg.norm(pb - pa) < 2 * p.min_segment_length:
                 skipped["structure or short"] += 1
                 continue
             centre = (pa + pb) / 2
@@ -1227,16 +1213,14 @@ class _Growth:
 
     def step_highway(self, prop: _Proposal) -> None:
         """Best direction by population whose segment passes the constraints."""
-        for heading, end, bridge, tunnel in self.maps.highway_candidates(self.pos[prop.node], prop.heading,
-                                                                         self.inside, start=not prop.follow):
+        for heading, end, bridge in self.maps.highway_candidates(self.pos[prop.node], prop.heading,
+                                                                 self.inside, start=not prop.follow):
             added = self.connect(prop.node, end, HIGHWAY)
             if added is None:
                 continue  # rejected by the local constraints: try the next direction
             eid, node = added
             if bridge:
                 self.bridges.add(eid)
-            if tunnel:
-                self.tunnels.add(eid)
             if node is not None:
                 self.grow_highway(prop, node, heading)
             return
@@ -1514,8 +1498,8 @@ class _MapView:
         return [first, second]
 
     def highway_candidates(self, a: Point, heading: float, inside: Any,
-                           start: bool = True) -> Iterator[tuple[float, Point, bool, bool]]:
-        """(heading, end, bridge, tunnel) for the fan of directions, best population first.
+                           start: bool = True) -> Iterator[tuple[float, Point, bool]]:
+        """(heading, end, bridge) for the fan of directions, best population first.
 
         Then, as a detour, the directions between highway_max_turn_deg and
         highway_max_detour_deg, smallest turn first: around a lake or along
@@ -1535,18 +1519,16 @@ class _MapView:
                 yield (h, *segment)
 
     def highway_segment(self, a: Point, heading: float, inside: Any,
-                        start: bool = True) -> Optional[tuple[Point, bool, bool]]:
-        """End point, bridge and tunnel flags, or None if the direction is not allowed.
+                        start: bool = True) -> Optional[tuple[Point, bool]]:
+        """End point and bridge flag, or None if the direction is not allowed.
 
         Only a highway's first segment (start: the seed's or a branch's) must end
         where at least highway_min_density people live; a running highway goes on
         through empty land and forest up to the area edge, water it cannot bridge
-        or a hill it cannot tunnel.
+        or a hill too steep to climb.
 
         Water may be crossed once, up to max_bridge_length; the segment is
-        stretched to the far shore when it would end in water. A segment too
-        steep on the terrain may tunnel through it (tunnels), stretched to the
-        far side of the hill.
+        stretched to the far shore when it would end in water.
         """
         p = self.p
         c, s_ = math.cos(heading), math.sin(heading)
@@ -1572,42 +1554,12 @@ class _MapView:
         end = (a[0] + length * c, a[1] + length * s_)
         if not inside(end):
             return None
-        tunnel = False
         if self._too_steep(a, end, on_land=True, limit=p.highway_max_grade or p.max_grade):
-            if bridge or not p.tunnels:
-                return None
-            # Like a bridge, a tunnel reaches through to the far side of the hill.
-            for extra in np.arange(0.0, p.max_tunnel_length + EPS, p.highway_length / 2):
-                far = (a[0] + (length + extra) * c, a[1] + (length + extra) * s_)
-                if not inside(far):
-                    return None
-                if self.tunnel_ok(a, far):
-                    end, tunnel = far, True
-                    break
-            else:
-                return None
+            return None
         if start and self.sample(self.population, np.array([end[0]]), np.array([end[1]]))[0] \
                 < p.highway_min_density:
             return None
-        return end, bridge, tunnel
-
-    def tunnel_ok(self, a: Point, b: Point) -> bool:
-        """A straight tunnel a -> b: at most max_grade end to end, at least
-        tunnel_min_cover of ground over it somewhere, at most max_tunnel_length
-        under ground, no water on the way."""
-        p = self.p
-        if self.elevation is None:
-            return False
-        x, y, s = self._line(a, b)
-        z = self.sample(self.elevation, x, y)
-        length = float(s[-1])
-        if length <= 0 or abs(float(z[-1] - z[0])) / length > (p.highway_max_grade or p.max_grade):
-            return False
-        if self.terrain is not None and (self.sample(self.terrain, x, y) == WATER).any():
-            return False
-        cover = z - (z[0] + (z[-1] - z[0]) * s / length)
-        under = s[1:][(cover[1:] > 0) & (cover[:-1] > 0)]
-        return bool(cover.max() >= p.tunnel_min_cover) and len(under) * self.step <= p.max_tunnel_length
+        return end, bridge
 
 
 def highway_speed(p: LSystemParams) -> float:
@@ -1796,7 +1748,7 @@ class LSystemGenerator(RoadNetworkGenerator[LSystemParams]):
             RING: ("avenue", p.ring_lanes, p.major_speed, p.lane_width),
         }
         pattern = {AVENUE_Y: p.oneway_pattern[0], STREET_X: p.oneway_pattern[1]}
-        bridges, tunnels, fixed = [], [], []
+        bridges, fixed = [], []
         for k, (old, (a, b, axis)) in enumerate(sorted(g.edges.items()), 1):
             road_class, lanes, speed, width = roads[axis]
             if axis in (HIGHWAY, RING):
@@ -1811,15 +1763,11 @@ class LSystemGenerator(RoadNetworkGenerator[LSystemParams]):
                                 lane_width=width, speed_limit=speed))
             if old in g.bridges:
                 bridges.append(k)
-            if old in g.tunnels:
-                tunnels.append(k)
         density = (edge_density(graph, maps.population)
                    if p.demand_lanes and maps is not None and maps.population is not None else None)
         assign_hierarchy(graph, hierarchy_params(p), seed, fixed, density)
         if maps is not None:
             graph.metadata["bridges"] = bridges  # edge ids of highways crossing water
-            if tunnels:
-                graph.metadata["tunnels"] = tunnels  # edge ids of highways through hills
         assign_node_kinds(graph)
         log.debug("lsystem: %d nodes, %d edges", len(graph.nodes), len(graph.edges))
         return graph

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import math
 from pathlib import Path
 
@@ -70,6 +71,18 @@ def test_load_rejects_wrong_schema_version(tmp_path):
     path.write_text('{"schema_version": 999, "nodes": [], "edges": []}')
     with pytest.raises(ValueError, match="schema_version"):
         load_json(path)
+
+
+def test_load_rejects_tunnels_but_not_an_empty_list(tmp_path):
+    """Tunnels were removed (2026-11-29): old spans fail clearly instead of being dropped."""
+    edge = {"id": 1, "from_node": 1, "to_node": 2, "road_class": "street", "lanes_forward": 1, "lanes_backward": 1}
+    data = {"schema_version": SCHEMA_VERSION, "nodes": [{"id": 1, "x": 0.0, "y": 0.0}, {"id": 2, "x": 100.0, "y": 0.0}]}
+    path = tmp_path / "g.json"
+    path.write_text(json.dumps({**data, "edges": [{**edge, "tunnels": [[10.0, 50.0]]}]}))
+    with pytest.raises(ValueError, match="edge 1: tunnels are no longer supported"):
+        load_json(path)
+    path.write_text(json.dumps({**data, "edges": [{**edge, "tunnels": []}]}))
+    assert load_json(path).edges[1].to_node == 2
 
 
 def test_validate_missing_node():

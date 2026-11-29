@@ -8,7 +8,7 @@ there is one), so it counts any network the same way:
 - road marks on normal roads by type and colour, and marks on connecting
   roads (a junction interior should have none);
 - signals by country and type(-subtype), dynamic ones (lights) apart, and
-  objects by type (bridge and tunnel records are not objects), per km of
+  objects by type (bridge records are not objects), per km of
   road and per junction;
 - controllers, their controls, junction controllers and junction priority
   records;

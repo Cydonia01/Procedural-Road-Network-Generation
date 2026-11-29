@@ -18,10 +18,10 @@ Generator -> RoadGraph (JSON) -> OpenDRIVE builder -> .xodr -> validators, drive
 - **Cities** (`lsystem`, after Parish & Müller): grids, Manhattan-style one-way
   grids with a ring road, curved and organic streets, radial (Paris),
   contour-following and suburban patterns blended per district, cul-de-sacs,
-  staggered and many-leg junctions, roundabouts, freeways with overpasses,
-  tunnels and diamond interchanges.
+  staggered and many-leg junctions, roundabouts, freeways with overpasses
+  and diamond interchanges.
 - **Terrain:** networks grow on generated or real maps. Highways head for
-  population, bridge rivers and tunnel through hills, and streets stop at
+  population, bridge rivers and go around steep hills, and streets stop at
   water, parks and steep slopes. Roads follow the terrain in height.
 - **Drivable geometry:** curvature-continuous roads sized for their design
   speed (AASHTO), banking, lane tapers, sloped junctions. These are checked by

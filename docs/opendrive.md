@@ -39,8 +39,8 @@ After writing, the CLI always runs the [validators](validation.md).
 - **Speeds.** `<type>` records carry each edge's speed limit. It is lowered
   to a corner's advisory speed from a deceleration lead before the corner to
   its end ([speed profile](geometry.md#along-road-profiles)).
-- **Heights.** `<elevationProfile>`, `<lateralProfile><superelevation>`,
-  `<bridge>` and `<tunnel>`, only when the graph has heights ([Heights](heights.md#4-in-the-builder-vertical-fit-junction-planes-banking)).
+- **Heights.** `<elevationProfile>`, `<lateralProfile><superelevation>`
+  and `<bridge>`, only when the graph has heights ([Heights](heights.md#4-in-the-builder-vertical-fit-junction-planes-banking)).
 - **Fixed fields.** The header date is fixed (`1970-01-01T00:00:00`) for
   reproducible output. Road type is `town`.
 - **Numbers.** Every decimal is written with at most 10 significant digits
@@ -345,7 +345,7 @@ subtype="-1">` with a `<validity>` over the driving lanes present at the
 sign's own station (a lane added on the approach may not exist yet there);
 esmini types
 205, 206, 215 and 301 for OSI. Signals are numbered 1, 2, …; line objects
-from (C + 1) · 1000 on (C chain roads), above every bridge and tunnel id.
+from (C + 1) · 1000 on (C chain roads), above every bridge id.
 
 ### Traffic lights and controllers (HD maps)
 

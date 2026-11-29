@@ -180,7 +180,7 @@ the stage summary at the end gathers their checks.
 | `--map-set KIND.KEY=VALUE` | Override one map parameter, e.g. `--map-set terrain.rivers=2`. Repeatable |
 | `--map-file KIND=FILE.npz` | Load one kind from a file; wins over a generator for that kind |
 | `--buildings`, `--no-buildings` | Buildings ([scene](scene.md)): in `PREFIX_scene.osgt` with the ground, else in `PREFIX_buildings.osgt` (default `pipeline.buildings`, on) |
-| `--ground`, `--no-ground` | `PREFIX_scene.osgt`: the ground cut around the roads, bridges and tunnels, plus the buildings (default `pipeline.ground`, on when there is an elevation map; asking `--ground` without one is an error) |
+| `--ground`, `--no-ground` | `PREFIX_scene.osgt`: the ground cut around the roads and bridges, plus the buildings (default `pipeline.ground`, on when there is an elevation map; asking `--ground` without one is an error) |
 | `--gltf`, `--no-gltf` | `PREFIX.glb` for Blender: the lanes, marks, signs and lights of the built `.xodr`, the junction fills, and the ground, structures and buildings of the scene ([Blender export](scene.md#blender-export-glb)) (default `pipeline.gltf`, off) |
 | `--drive-check`, `--no-drive-check` | Run [drive-check](#drive-check), if there are no errors so far (default `pipeline.drive_check`, on) |
 | `--lane-plot`, `--no-lane-plot` | With HD maps, draw the built lanes to `PREFIX_hd.png` ([plot-xodr](#plot-map-plot-graph-plot-xodr); about 5 s on a city) (default `pipeline.lane_plot`, on) |
@@ -283,7 +283,7 @@ python -m cli ground [OUT.osgt] --map-file elevation=E.npz [--map-file terrain=T
 
 A ground mesh from the maps. `--xodr` (built from a draped network) cuts the
 ground around its roads and its sidecar's junction fills, and adds bridge
-decks, piers and tunnel portals; `--buildings` adds the `--graph`'s
+decks and piers; `--buildings` adds the `--graph`'s
 buildings. Parameters go in `ground:` and `structures:`. See [3D scene](scene.md).
 
 ## export-gltf
@@ -295,7 +295,7 @@ python -m cli export-gltf NET.xodr [-o OUT.glb] [--map-file elevation=E.npz --ma
 
 The lanes, marks, signs and lights of a built `.xodr` and its sidecar's
 junction fills as one binary glTF for Blender. With an elevation map, it adds the ground (cut around the
-roads, so the network must be draped) and the bridge and tunnel structures.
+roads, so the network must be draped) and the bridge structures.
 `--buildings` adds the `--graph`'s buildings. Parameters go in `gltf:`
 (sampling step, lane colours, `marks`, `mark_lift`, `signals`, `textures`: the
 library from `scripts/fetch_textures.py`, embedded when there), `ground:`, `structures:` and `buildings:`.

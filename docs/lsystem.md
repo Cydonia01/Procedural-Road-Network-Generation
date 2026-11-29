@@ -417,7 +417,7 @@ At each free highway end:
    - **density:** the first segment of a highway (from the seed point or a
      branch) must end where `highway_min_density` people live. A running
      highway goes on through empty land and forest to the area edge, water
-     it cannot bridge, or a hill it cannot tunnel, so it never ends inside
+     it cannot bridge, or a hill too steep to climb, so it never ends inside
      the area just because nobody lives ahead;
    - **detour:** if nothing in the fan passes, directions up to
      ±`highway_max_detour_deg` are tried, smallest turn first. The highway
@@ -469,14 +469,12 @@ python -m cli pipeline lsystem --preset city --maps \
     --map-set terrain.coast_strength=0.8 --map-set population.n_centers=4 --set max_grade=0.2
 ```
 
-### Freeways, tunnels and interchanges
+### Freeways and interchanges
 
 | Parameter | Default | Meaning |
 |-----------|---------|---------|
 | `highway_crossings` | `at_grade` | `at_grade`: streets meet highways at junctions. `separated`: highways are freeways |
 | `highway_max_grade` | 0 | Steepest highway over 25 m; 0 = `max_grade` |
-| `tunnels` | false | Highways may tunnel through hills too steep to climb |
-| `tunnel_min_cover`, `max_tunnel_length` | 8, 800 | Ground over a tunnel somewhere [m]; longest stretch under ground [m] |
 | `interchanges` | false | Diamond interchanges on freeways (needs `separated`) |
 | `interchange_spacing` | 1200 | Least distance between interchanges [m] |
 | `highway_lane_change_prob` | 0 | Chance a highway stretch gets one more lane each way: a lane add and a lane drop |
@@ -489,16 +487,6 @@ python -m cli pipeline lsystem --preset city --maps \
     and at interchanges.
   - The crossings become overpasses after the drape
     ([grade separation](heights.md#3-grade-separation-overpasses)).
-- **Tunnels** (Parish & Müller sec. 3.3). A highway segment too steep on the
-  terrain is still allowed if a straight tunnel through the hill meets three
-  conditions:
-  - it keeps the highway grade end to end;
-  - it has `tunnel_min_cover` of ground over it somewhere;
-  - at most `max_tunnel_length` of it is under ground.
-
-  Like a bridge, the segment is stretched to the far side, and it is listed in
-  `metadata["tunnels"]`. The drape turns it into `Edge.tunnels`
-  ([Heights](heights.md#tunnels)).
 - **Interchanges.** Slots are chosen after the highways grow and before the
   streets.
   - **Where:** along straight highway stretches (within 20 m of a straight
@@ -513,6 +501,4 @@ python -m cli pipeline lsystem --preset city --maps \
 
 ```bash
 python -m cli pipeline lsystem --preset city --maps --set highway_crossings=separated
-python -m cli pipeline lsystem --preset city --maps --seed 3 --set tunnels=true --set highway_max_grade=0.05 \
-    --map-set elevation.max_elevation=150 --map-set elevation.ridge=0.5
 ```

@@ -37,7 +37,6 @@ A road between two nodes. **Forward lanes run `from_node → to_node`.**
 | `speed_limit` | 13.9 | [m/s] (≈ 50 km/h) |
 | `profile` | `[]` | Heights [m] at evenly spaced points strictly between the nodes: point k of n lies `k · length / (n + 1)` from `from_node`. Empty means straight between the node heights |
 | `bridges` | `[]` | Stretches over water or another road, as `(start, end)` distances [m] from `from_node` |
-| `tunnels` | `[]` | Stretches under ground, same form |
 | `cross_section` | null | [Cross-section](geometry.md#cross-sections) profile (`urban`, `suburban`, `rural`, `none`) with HD maps on; null = the default profile |
 
 - `total_lanes` gives the sum of both directions.
@@ -67,7 +66,7 @@ add lists of what they built:
 | Key | Content |
 |-----|---------|
 | `maps` | Per kind: `generator`, `file`, and `source` for a `--map-file` |
-| `bridges`, `tunnels` | Highway edge ids over water / through hills |
+| `bridges` | Highway edge ids over water |
 | `culdesacs`, `roundabouts`, `interchanges` | Built by the [transforms](generators.md#graph-transforms) |
 | `overpasses` | Built by [grade separation](heights.md#3-grade-separation-overpasses) |
 
@@ -98,7 +97,7 @@ is an error.
 ```
 
 - Fields with defaults may be left out.
-- `radius_cap`, `z`, `profile`, `bridges` and `tunnels` are only written when
+- `radius_cap`, `z`, `profile` and `bridges` are only written when
   set, so a flat graph's JSON has no height fields.
 - Hand-written graphs like this one test the builder in isolation.
   `tests/fixtures/` has junction shapes ([Development](development.md#fixtures)).

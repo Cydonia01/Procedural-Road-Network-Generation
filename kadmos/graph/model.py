@@ -54,8 +54,6 @@ class Edge:
     profile: list[float] = field(default_factory=list)
     # Stretches over water (or over another road) as (start, end) distances [m] from from_node.
     bridges: list[tuple[float, float]] = field(default_factory=list)
-    # Stretches under ground as (start, end) distances [m] from from_node.
-    tunnels: list[tuple[float, float]] = field(default_factory=list)
     # Cross-section profile (stage B: urban, suburban, rural, none); None = the builder's default.
     cross_section: Optional[str] = None
 
@@ -185,9 +183,6 @@ class RoadGraph:
             if not missing and any(not 0 <= s0 < s1 <= self.edge_length(eid) + 1e-6
                                    for s0, s1 in e.bridges):
                 errors.append(f"edge {eid}: bridge outside the edge")
-            if not missing and any(not 0 <= s0 < s1 <= self.edge_length(eid) + 1e-6
-                                   for s0, s1 in e.tunnels):
-                errors.append(f"edge {eid}: tunnel outside the edge")
         return errors
 
     def _endpoints(self, edge_id: int) -> tuple[Node, Node]:

@@ -436,32 +436,17 @@ def test_land_under_a_bridge_stays_below_the_deck_and_the_bridge_has_a_deck(tmp_
     valley = elevation(np.where(RIVER & ~island, 0.0, 2.0 + 0.04 * np.abs(X - 510.0)))
     g = drape(network(), valley, t)
     surfaces = _surfaces(g, tmp_path)
-    assert [sp.kind for sp in surfaces.spans].count("bridge") >= 1
+    assert len(surfaces.spans) >= 1
     p = GroundParams(cell_size=5.0)
     x, y, z = ground_heights(valley, surfaces, p, t)
-    for sp in (sp for sp in surfaces.spans if sp.kind == "bridge"):
+    for sp in surfaces.spans:
         d, k = cKDTree(sp.centre[:, :2]).query(np.column_stack([x.ravel(), y.ravel()]))
         under = d <= sp.half_width
         assert under.any()
         assert np.all(z.ravel()[under] <= sp.centre[k[under], 2] - p.under_bridge + 1e-6)
     mesh, counts = structure_mesh(surfaces, lambda px, py: valley.sample(px, py))
-    assert counts["decks"] == sum(sp.kind == "bridge" for sp in surfaces.spans) and mesh.tris
-    deck = next(sp for sp in surfaces.spans if sp.kind == "bridge")
+    assert counts["decks"] == len(surfaces.spans) and mesh.tris
+    deck = surfaces.spans[0]
     lowest = min(pt[2] for t_ in mesh.tris for pt in t_ if abs(pt[1] - deck.centre[0, 1]) < 20.0)
     assert lowest < deck.centre[:, 2].min()  # the deck hangs below the road
 
-
-def test_tunnel_portals_frame_the_road():
-    from kadmos.scene.surface import RoadSurfaces, Span
-
-    s = np.linspace(0.0, 100.0, 21)
-    centre = np.column_stack([s, np.zeros_like(s), np.full_like(s, 10.0)])
-    left, right = centre + [0.0, 5.0, 0.0], centre - [0.0, 5.0, 0.0]
-    surfaces = RoadSurfaces(spans=[Span("tunnel", "1", centre, left, right, np.zeros_like(s))])
-    mesh, counts = structure_mesh(surfaces, lambda px, py: np.zeros_like(px))
-    assert counts == {"decks": 0, "piers": 0, "portals": 2}
-    pts = np.array([pt for t_ in mesh.tris for pt in t_])
-    # Nothing over the road below the clearance: the opening is free.
-    over = (np.abs(pts[:, 1]) < 5.0 - 1e-6) & (pts[:, 2] > 10.0) & (pts[:, 2] < 15.0 - 1e-6)
-    assert not over.any()
-    assert pts[:, 2].max() == pytest.approx(16.0)

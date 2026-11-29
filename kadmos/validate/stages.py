@@ -12,9 +12,8 @@ Each check is cheap and tests what its stage promises, on the stage's output
 - generate: the RoadGraph is well formed (RoadGraph.validate), has no node
   without a road, and lies on the maps (a warning per node outside them).
 - align: only Node.radius_cap changed, and every cap is positive.
-- drape: the plan view is unchanged; every height is finite; bridges and
-  tunnels are sorted, without overlap (RoadGraph.validate: within their
-  edge). Steep roads: drape warns about them itself.
+- drape: the plan view is unchanged; every height is finite; bridges are
+  sorted, without overlap (RoadGraph.validate: within their edge). Steep roads: drape warns about them itself.
 - separate: the plan view is unchanged, and at every crossing without a
   junction the upper road is at least `clearance` above the lower one.
 - annotate: the plan view and heights are unchanged; profiles and junction
@@ -149,7 +148,7 @@ def check_drape(before: RoadGraph, after: RoadGraph) -> StageReport:
     r = StageReport("drape")
     r.errors += _plan_changes(before, after, heights=False)
     r.errors += _heights(after)
-    r.errors += _structures(after)
+    r.errors += _bridges(after)
     return r
 
 
@@ -162,7 +161,7 @@ def check_separate(before: RoadGraph, after: RoadGraph, clearance: float, design
     r = StageReport("separate")
     r.errors += _plan_changes(before, after, heights=False)
     r.errors += _heights(after)
-    r.errors += _structures(after)
+    r.errors += _bridges(after)
     if r.errors:
         return r
     for c in find_crossings(after, fitted(after, design, junction_margin, cross_section)):
@@ -238,8 +237,7 @@ def _plan_changes(before: RoadGraph, after: RoadGraph, heights: bool, caps: bool
                if (a.from_node, a.to_node, a.lanes_forward, a.lanes_backward, a.lane_width, a.road_class)
                != (lambda b: (b.from_node, b.to_node, b.lanes_forward, b.lanes_backward, b.lane_width,
                               b.road_class))(after.edges[e])
-               or (heights and (a.profile, a.bridges, a.tunnels) != (after.edges[e].profile, after.edges[e].bridges,
-                                                                     after.edges[e].tunnels))]
+               or (heights and (a.profile, a.bridges) != (after.edges[e].profile, after.edges[e].bridges))]
     if changed:
         out.append(f"edges changed ends, lanes, class{' or heights' if heights else ''}: {changed[:10]}")
     return out
@@ -252,15 +250,14 @@ def _heights(graph: RoadGraph) -> list[str]:
     return out + ([f"profile heights not finite on edges {bad_edges[:10]}"] if bad_edges else [])
 
 
-def _structures(graph: RoadGraph) -> list[str]:
-    """Bridges and tunnels sorted along their edge, without overlaps (RoadGraph.validate
-    checks that they lie within it)."""
+def _bridges(graph: RoadGraph) -> list[str]:
+    """Bridges sorted along their edge, without overlaps (RoadGraph.validate checks that
+    they lie within it)."""
     out = []
     for eid, e in sorted(graph.edges.items()):
-        for kind, spans in (("bridges", e.bridges), ("tunnels", e.tunnels)):
-            for (a0, a1), (b0, b1) in zip(spans, spans[1:]):
-                if b0 < a1 - 1e-6:
-                    out.append(f"edge {eid}: {kind} overlap or are out of order ({a0:.1f}-{a1:.1f}, {b0:.1f}-{b1:.1f})")
+        for (a0, a1), (b0, b1) in zip(e.bridges, e.bridges[1:]):
+            if b0 < a1 - 1e-6:
+                out.append(f"edge {eid}: bridges overlap or are out of order ({a0:.1f}-{a1:.1f}, {b0:.1f}-{b1:.1f})")
     return out
 
 

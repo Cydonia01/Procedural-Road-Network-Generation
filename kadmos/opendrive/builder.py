@@ -19,8 +19,7 @@ between conflicting movements, stop and yield lines as roadMark objects and
 signs and traffic lights as <signal>s (kadmos.opendrive.furniture), and
 per junction with lights a fixed-time plan (kadmos.opendrive.lights) with a
 top-level <controller> and a <junction><controller>. Signals are numbered
-1..N; furniture objects from (C + 1) * 1000 on, above every bridge and
-tunnel id.
+1..N; furniture objects from (C + 1) * 1000 on, above every bridge id.
 
 Id scheme: chain roads get ids 1..C in chain order (by smallest edge id);
 then, per junction node in node-id order, the junction gets the next id and
@@ -55,7 +54,6 @@ from kadmos.geometry.profiles import (
     bridge_spans,
     lane_layout,
     speed_profile,
-    tunnel_spans,
 )
 from kadmos.geometry.vertical import (
     JunctionPlane,
@@ -117,7 +115,6 @@ FILL_STEP = 1.0  # lane sampling for the junction-surface fill [m]
 FILL_MIN_AREA = 0.5  # smaller holes are seams [m^2]
 FILL_SIMPLIFY = 0.05  # outline tolerance of a fill patch [m]
 MARK_LIFT = 0.02  # line and arrow corners this far above the road surface (no z-fighting in esmini) [m]
-TUNNEL_TYPE = "standard"  # OpenDRIVE e_tunnelType
 
 ODR_REV_MAJOR = "1"
 ODR_REV_MINOR = "6"
@@ -222,7 +219,6 @@ class OpenDriveBuilder:
         self.node_to_junction: dict[int, int] = {}
         self.movements: list[Movement] = []
         self.bridges: dict[int, list[tuple[float, float]]] = {}  # road id -> (s, length)
-        self.tunnels: dict[int, list[tuple[float, float]]] = {}  # road id -> (s, length)
         self.cross_sections: dict[int, str] = {}  # edge id -> cross-section profile (HD maps on)
         self.junction_records: list[dict] = []  # control per junction (HD maps on)
         self.movement_control: dict[int, dict] = {}  # connecting road -> role, priority, yields_to
@@ -255,7 +251,6 @@ class OpenDriveBuilder:
         edge_to_road: dict[int, int] = {}
         edge_s_range: dict[int, tuple[int, float, float]] = {}
         bridges: dict[int, list[tuple[float, float]]] = {}
-        tunnels: dict[int, list[tuple[float, float]]] = {}
         ends: dict[int, list[RoadEnd]] = {n: [] for n in na.junctions}
         self.signals, self.objects = [], []
         self._layouts: dict[int, LaneLayout] = {}
@@ -273,8 +268,6 @@ class OpenDriveBuilder:
                 self.signals += self._road_signs(graph, ca, road_id, layout, junctions)
             if spans:
                 bridges[road_id] = spans
-            if tunnel_spans(graph, ca):
-                tunnels[road_id] = tunnel_spans(graph, ca)
             for node_id, end in road_ends:
                 ends[node_id].append(end)
             odr.add_road(road)
@@ -331,7 +324,6 @@ class OpenDriveBuilder:
         self.node_to_junction = node_to_junction
         self.movements = movements
         self.bridges = bridges
-        self.tunnels = tunnels
         cs = self.hd.active_cross_section
         self.cross_sections = {} if cs is None else {
             eid: cs.edge_profile(e) for eid, e in sorted(graph.edges.items())}
@@ -602,8 +594,7 @@ class OpenDriveBuilder:
         path.parent.mkdir(parents=True, exist_ok=True)
         root = self.odr.get_element()
         root.find("header").set("date", HEADER_DATE)
-        self._add_structures(root, "bridge", self.bridges, BRIDGE_TYPE)
-        self._add_structures(root, "tunnel", self.tunnels, TUNNEL_TYPE)
+        self._add_bridges(root, self.bridges)
         for sig in root.iter("signal"):  # scenariogeneration upper-cases the country code
             if sig.get("country") == "OPENDRIVE":
                 sig.set("country", "OpenDRIVE")
@@ -799,9 +790,8 @@ class OpenDriveBuilder:
                 ET.SubElement(junction, "priority", {"high": str(high), "low": str(low)})
 
     @staticmethod
-    def _add_structures(root: ET.Element, tag: str, spans_by_road: dict[int, list[tuple[float, float]]],
-                        kind: str) -> None:
-        """<objects><bridge> / <tunnel> per span (scenariogeneration has neither)."""
+    def _add_bridges(root: ET.Element, spans_by_road: dict[int, list[tuple[float, float]]]) -> None:
+        """<objects><bridge> per span (scenariogeneration has none)."""
         if not spans_by_road:
             return
         for road in root.findall("road"):
@@ -812,12 +802,10 @@ class OpenDriveBuilder:
             if objects is None:
                 objects = ET.Element("objects")
                 road.insert(list(road).index(road.find("lanes")) + 1, objects)
-            # Bridge ids end in 0-499, tunnel ids in 500-999, so they stay unique per road.
-            base = 0 if tag == "bridge" else 500
-            for k, (s, length) in enumerate(spans):
-                ET.SubElement(objects, tag, {
-                    "s": f"{s:.3f}", "length": f"{length:.3f}", "name": f"{tag}_{road.get('id')}_{k}",
-                    "id": f"{road.get('id')}{base + k:03d}", "type": kind,
+            for k, (s, length) in enumerate(spans):  # id: road id, then k in 3 digits
+                ET.SubElement(objects, "bridge", {
+                    "s": f"{s:.3f}", "length": f"{length:.3f}", "name": f"bridge_{road.get('id')}_{k}",
+                    "id": f"{road.get('id')}{k:03d}", "type": BRIDGE_TYPE,
                 })
 
     @staticmethod

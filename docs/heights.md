@@ -12,7 +12,7 @@ RoadGraph:
 flowchart LR
     G["generate"] -->|RoadGraph| A["1 align<br/>radius caps"]
     M[("terrain<br/>elevation")] --> A
-    A --> D["2 drape<br/>Node.z, Edge.profile,<br/>bridges, tunnels"]
+    A --> D["2 drape<br/>Node.z, Edge.profile,<br/>bridges"]
     M --> D
     D --> S["3 separate<br/>overpasses"]
     S -->|RoadGraph| B["4 builder<br/>vertical fit,<br/>junction planes, banking"]
@@ -49,7 +49,6 @@ builder, drape and scene all honour it.
 | `sample_spacing` | 20 | Distance between profile points [m] |
 | `smoothing` | 80 | Terrain averaging length [m]; 0 follows every bump |
 | `bridge_clearance` | 2 | Lowest deck height above water [m] |
-| `tunnel_cover` | 5 | A road this far under the terrain is in a tunnel [m] |
 | `max_grade` | 0.15 | Warn about draped roads steeper than this (rise / run); 0 = no warning |
 | `grade_length` | 25 | ... measured over this distance [m] |
 
@@ -67,7 +66,7 @@ heights fix the junctions, and lsystem keeps its own roads under its
 `max_grade` while growing on an elevation map. A network grown without one
 (no maps, or `max_grade: 0`) and draped afterwards can come out steeper, so
 the drape warns with the number of roads steeper than `drape.max_grade` over
-`grade_length` and the worst one. Bridges and tunnels are left out.
+`grade_length` and the worst one. Bridges are left out.
 
 ### Bridges
 
@@ -82,13 +81,6 @@ centre line.
   same way.
 - **Why it's needed.** Without this, a bridge would dip to the water, which
   lies flat at `min_elevation` ([elevation map](maps.md#elevation-fbm-fractal-terrain)).
-
-### Tunnels
-
-Highway edges listed in `metadata["tunnels"]` (from
-[lsystem](lsystem.md#freeways-tunnels-and-interchanges)) run at a constant
-grade instead of following the terrain. Their stretches at least
-`tunnel_cover` below the terrain become `Edge.tunnels`.
 
 ## 3. Grade separation: overpasses
 
@@ -158,8 +150,8 @@ The crossings are listed in `metadata["overpasses"]`, and the
 - **Lane centres.** esmini evaluates a lane centre as KADMOS does: `t`
   across the road surface, pitched by the grade and rolled about its pitched
   tangent.
-- **Bridges and tunnels** become `<objects><bridge type="concrete">` and
-  `<tunnel>` records. Spans that touch across a bend node are merged.
+- **Bridges** become `<objects><bridge type="concrete">` records. Spans that
+  touch across a bend node are merged.
 
 **Validation.** The [continuity check](validation.md#continuity) compares
 height (1 cm) and grade (0.01) at every contact point. Drive-check confirms

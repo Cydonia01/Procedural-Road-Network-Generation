@@ -52,7 +52,7 @@ log = logging.getLogger(__name__)
 
 _D = section(DEFAULTS, "network_metrics")
 LEG_BINS = ("1", "3", "4", "5", "6", "7+")
-FEATURES = ("roundabouts", "culdesacs", "overpasses", "tunnels", "interchanges", "bridges")
+FEATURES = ("roundabouts", "culdesacs", "overpasses", "interchanges", "bridges")
 PERCENTILES = (10, 50, 90)
 STRAIGHT_DEG = 30.0  # two arms deflecting less than this continue one road [deg]
 OVERLAP_AREA = 1.0  # [m^2] bodies overlapping by less than this touch only
@@ -230,8 +230,8 @@ def _height_at(graph: RoadGraph, eid: int, x: float, y: float) -> float:
 
 def _passes_over(graph: RoadGraph, a: int, b: int, overlap) -> bool:
     """Whether two edges whose bodies overlap pass over each other: at least OVERPASS_GAP
-    apart in height somewhere over the overlap (an overpass, a bridge over a road, a
-    tunnel under one). A graph without heights (before separate and drape) has none
+    apart in height somewhere over the overlap (an overpass, a bridge over a road).
+    A graph without heights (before separate and drape) has none
     yet: there two centre lines that cross without a node are a planned crossing."""
     if not graph.has_elevation:
         la, lb = (LineString([(graph.nodes[n].x, graph.nodes[n].y) for n in (e.from_node, e.to_node)])

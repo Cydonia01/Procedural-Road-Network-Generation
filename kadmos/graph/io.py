@@ -13,7 +13,7 @@ SCHEMA_VERSION = 1
 
 PathLike = Union[str, Path]
 _OPTIONAL: dict[str, Any] = {"z": 0.0, "radius_cap": None, "profile": [], "bridges": [],
-                             "tunnels": [], "control": None, "cross_section": None}  # field -> default
+                             "control": None, "cross_section": None}  # field -> default
 
 
 def graph_to_dict(graph: RoadGraph) -> dict[str, Any]:
@@ -42,7 +42,8 @@ def graph_from_dict(data: dict[str, Any]) -> RoadGraph:
     for e in data.get("edges", []):
         e = dict(e)
         e["bridges"] = [tuple(b) for b in e.get("bridges", [])]  # JSON has lists
-        e["tunnels"] = [tuple(t) for t in e.get("tunnels", [])]
+        if e.pop("tunnels", None):  # written before tunnels were removed (2026-11-29)
+            raise ValueError(f"edge {e.get('id')}: tunnels are no longer supported; regenerate the graph")
         graph.add_edge(Edge(**e))
     return graph
 

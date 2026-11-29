@@ -265,7 +265,7 @@ def _leave_out(graph: RoadGraph, key: str, candidates: list[list[int]], too_shor
 def _dissolve_bend(graph: RoadGraph, eid: int, margin: float, cross_section: Optional[CrossSectionParams]) -> bool:
     """Join an edge with its neighbour at an end of degree 2 (a bend, not a junction) into
     one edge between the two outer nodes; the node goes. Only where both edges are the same
-    road (class, lanes each way, lane width, speed, profile; no bridges or tunnels), the
+    road (class, lanes each way, lane width, speed, profile; no bridges), the
     two outer nodes differ and are not already joined, and both stay buildable. The node
     is recorded in the graph metadata ("straightened_bends"). Return whether one went."""
     e = graph.edges[eid]
@@ -281,14 +281,14 @@ def _dissolve_bend(graph: RoadGraph, eid: int, margin: float, cross_section: Opt
         second = _oriented(other, node)  # node -> b
         same = (e.road_class == other.road_class and first == second and e.lane_width == other.lane_width
                 and e.speed_limit == other.speed_limit and e.cross_section == other.cross_section)
-        if not same or e.bridges or e.tunnels or other.bridges or other.tunnels:
+        if not same or e.bridges or other.bridges:
             continue
         saved = {x.id: x for x in (e, other)}
         heights = _joined_profile(graph, e, a, node, other, b)
         keep = min(e.id, other.id)
         del graph.edges[e.id], graph.edges[other.id]
         graph.edges[keep] = Edge(keep, a, b, e.road_class, first[0], first[1], e.lane_width, e.speed_limit,
-                                 heights, [], [], e.cross_section)
+                                 heights, [], e.cross_section)
         graph.edges = dict(sorted(graph.edges.items()))
         try:
             node_trims(graph, a, margin, cross_section)
@@ -376,13 +376,12 @@ def _collapse(graph: RoadGraph, eid: int, margin: float, max_degree: int,
         return False
     del graph.nodes[gone]
     _drop_bridge_ref(graph, eid)
-    # Bridges and tunnels (from drape, before a later repair) stay at the same share of
+    # Bridges (from drape, before a later repair) stay at the same share of
     # their edge when the edge's length changes.
     for x in moved:
         f = graph.edge_length(x.id) / old_lengths[x.id] if old_lengths[x.id] > LENGTH_EPS else 1.0
         if f != 1.0:
             x.bridges = [(s0 * f, s1 * f) for s0, s1 in x.bridges]
-            x.tunnels = [(s0 * f, s1 * f) for s0, s1 in x.tunnels]
     log.debug("repair: collapsed edge %d (node %d into %d)", eid, gone, keep)
     return True
 
@@ -403,7 +402,6 @@ def _remove(graph: RoadGraph, eid: int) -> bool:
 
 
 def _drop_bridge_ref(graph: RoadGraph, eid: int) -> None:
-    for key in ("bridges", "tunnels"):
-        ids: Optional[list] = graph.metadata.get(key)
-        if ids and eid in ids:
-            graph.metadata[key] = [b for b in ids if b != eid]
+    ids: Optional[list] = graph.metadata.get("bridges")
+    if ids and eid in ids:
+        graph.metadata["bridges"] = [b for b in ids if b != eid]

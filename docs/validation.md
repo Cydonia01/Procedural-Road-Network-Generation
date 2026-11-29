@@ -40,7 +40,7 @@ something unchanged).
 | `maps` | | the maps on different grids |
 | `generate` | `RoadGraph.validate()`; nodes without a road | nodes outside the maps |
 | `align` | anything changed but `Node.radius_cap`; caps not positive | |
-| `drape` | the plan view changed; heights not finite; bridges or tunnels overlapping or out of order | (steep roads: `drape` warns itself) |
+| `drape` | the plan view changed; heights not finite; bridges overlapping or out of order | (steep roads: `drape` warns itself) |
 | `separate` (when roads cross without a junction) | the plan view changed; a crossing less than `grade_separation.clearance` apart in height, where the fitted roads cross | |
 | `annotate` (HD maps, with a population map) | the plan view or heights changed; unknown profiles or junction controls | |
 | `fit` | `RoadGraph.validate()` (edges still too short for their junctions: the repair warns, the build stops) | |
@@ -194,7 +194,7 @@ with HD maps on.
 - **Signals and objects on their road:** within the road's length and outer
   edge (signs up to 2 m outside it), with `<validity>` lanes that exist at
   their station.
-- **Unique ids:** signal ids, and object ids (bridges and tunnels included).
+- **Unique ids:** signal ids, and object ids (bridges included).
 - **Lane types along links:** a lane linked to the next lane section, or
   across a road-to-road link (a connecting road's ends too), keeps its type;
   every junction `<laneLink>` joins two lanes of the same type, so no
@@ -339,7 +339,7 @@ from the RoadGraph alone, for comparison with real-city statistics:
 | **Orientation** | Entropy of length-weighted street bearings in `orientation_bins` (36) bins, and Boeing's order φ = 1 − ((H − H_grid) / (H_max − H_grid))²: 1 for a perfect grid, 0 for evenly spread bearings |
 | **Tortuosity** | Length / chord of every road through its bends, and the share of length on roads at least `straight_tortuosity` (1.01) |
 | **Block areas** | Bounded faces of the street lines |
-| **Features** | Counts of the `metadata` lists: roundabouts, cul-de-sacs, overpasses, tunnels, interchanges, bridges |
+| **Features** | Counts of the `metadata` lists: roundabouts, cul-de-sacs, overpasses, interchanges, bridges |
 | **Naturalness** | Quality gates: dead-end share; lane or class changes at two-road nodes (where a road just goes on; highway lane adds and a highway running out into an avenue aside); class changes along straight continuations (under 30°) at any node; road bodies (driving width) overlapping by more than 1 m² without a shared node, unless they pass over each other (5 m apart in height over the overlap; on a graph without heights yet, centre lines that cross count as a planned crossing) |
 
 ### HD-map metrics
@@ -355,5 +355,5 @@ python -m cli metrics NETWORK.xodr [--json OUT.json]   # HD counts unless --no-h
 | **Lane types** | km of lane per km of normal road, per OpenDRIVE lane type |
 | **Road marks** | `<roadMark>` count on normal roads by type and colour; marks on connecting roads counted apart (a junction interior has none) |
 | **Signals** | By `country:type[-subtype]`, dynamic ones (lights) apart, per km of road and per junction |
-| **Objects** | By object type, per km and per junction (`<bridge>` / `<tunnel>` records are not objects) |
+| **Objects** | By object type, per km and per junction (`<bridge>` records are not objects) |
 | **Control** | `<controller>`s and their controls, junction controllers, junction `<priority>` records; from the sidecar the junction control mix, signal plans and phases, lane-use records, banned movements |

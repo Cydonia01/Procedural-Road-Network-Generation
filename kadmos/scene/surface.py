@@ -4,11 +4,10 @@ The ground is cut along what esmini draws: every lane of every road and
 connecting road, as the .xodr describes it (reference line, lane offset and
 widths, elevation, superelevation and the lane <height> that raises curbs
 and sidewalks). Per road the outer edge on each side is sampled every
-``step`` with its height; the strips between them, outside bridges and
-tunnels, and the junction fills (the surface no lane covers, drawn by
-kadmos.scene.junctions) make up the footprint the ground leaves out. Bridge
-and tunnel stretches are kept apart (Span) for the structures and for the
-ground rules under bridges and over tunnels.
+``step`` with its height; the strips between them, outside bridges, and the
+junction fills (the surface no lane covers, drawn by kadmos.scene.junctions)
+make up the footprint the ground leaves out. Bridge stretches are kept apart
+(Span) for the structures and for the ground rule under bridges.
 
 Nothing here reads the RoadGraph: the .xodr is the product, and the scene
 follows it.
@@ -36,10 +35,9 @@ MIN_SAMPLED_WIDTH = 2.0  # narrower stretches of a road get no surface samples [
 
 @dataclass
 class Span:
-    """A bridge or tunnel stretch of one road: centre line and outer edges with heights
+    """A bridge stretch of one road: centre line and outer edges with heights
     (n, 3), headings (n,), every step along it."""
 
-    kind: str  # "bridge" | "tunnel"
     road: str
     centre: np.ndarray
     left: np.ndarray
@@ -57,7 +55,7 @@ class RoadSurfaces:
 
     parts: list[Polygon] = field(default_factory=list)  # road strips and fills the ground leaves out
     edges: np.ndarray = field(default_factory=lambda: np.zeros((0, 3)))  # (n, 3) points on their outlines
-    spans: list[Span] = field(default_factory=list)  # bridges and tunnels
+    spans: list[Span] = field(default_factory=list)  # bridges
     samples: np.ndarray = field(default_factory=lambda: np.zeros((0, 3)))  # (n, 3) on the driven surface
 
     @property
@@ -84,19 +82,18 @@ def read_surfaces(xodr: Union[str, Path, etree._Element], fills: Optional[list[O
     out = RoadSurfaces()
     edges, samples = [], []
     for road in root.findall("road"):
-        structures = [(kind, float(el.get("s")), float(el.get("length")))
-                      for kind in ("bridge", "tunnel") for el in road.findall(f"objects/{kind}")]
+        bridges = [(float(el.get("s")), float(el.get("length"))) for el in road.findall("objects/bridge")]
         ev = evals.get(road.get("id")) if evals is not None else None
         r = _sample_road(ev if ev is not None else RoadEval(road), step,
-                         [v for _, s0, length in structures for v in (s0, s0 + length)])
+                         [v for s0, length in bridges for v in (s0, s0 + length)])
         if r is None:
             continue
         inside = np.zeros(len(r.s), bool)
-        for kind, s0, length in structures:
+        for s0, length in bridges:
             on = (r.s >= s0 - 1e-6) & (r.s <= s0 + length + 1e-6)
             inside |= (r.s > s0 + 1e-6) & (r.s < s0 + length - 1e-6)
             if on.sum() >= 2:
-                out.spans.append(Span(kind, road.get("id"), r.centre[on], r.left[on], r.right[on], r.hdg[on]))
+                out.spans.append(Span(road.get("id"), r.centre[on], r.left[on], r.right[on], r.hdg[on]))
         for run in _runs(~inside):
             if len(run) < 2:
                 continue
@@ -129,8 +126,7 @@ def read_surfaces(xodr: Union[str, Path, etree._Element], fills: Optional[list[O
         edges += [_segment(a, b, step) for a, b in zip(pts, np.roll(pts, -1, axis=0))]
     out.edges = np.vstack(edges) if edges else np.zeros((0, 3))
     out.samples = np.vstack(samples) if samples else np.zeros((0, 3))
-    log.info("road surfaces: %d parts, %d edge points, %d bridges, %d tunnels", len(out.parts), len(out.edges),
-             sum(sp.kind == "bridge" for sp in out.spans), sum(sp.kind == "tunnel" for sp in out.spans))
+    log.info("road surfaces: %d parts, %d edge points, %d bridges", len(out.parts), len(out.edges), len(out.spans))
     return out
 
 

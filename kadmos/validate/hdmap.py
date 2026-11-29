@@ -9,7 +9,7 @@ Signals, objects and junction control (B5):
 - every signal and roadMark object lies within its road's length and outer
   edge (signals up to SIGN_MARGIN beyond it), and its validity lanes exist
   at its station;
-- signal ids are unique, and so are object ids (bridges and tunnels included);
+- signal ids are unique, and so are object ids (bridges included);
 - with the sidecar: every stop, yield or signal approach that has incoming
   lanes has a stop or yield line within APPROACH_REACH of the road end, and
   every stop and yield approach a facing 206 / 205 sign there;
@@ -137,8 +137,7 @@ def _check_furniture(root: etree._Element, evals: dict[str, RoadEval]) -> list[s
                 continue
             corners = [float(c.get("v")) for c in obj.findall("outlines/outline/cornerLocal")]
             items.append((obj, EDGE_TOL, max((abs(v) for v in corners), default=0.0)))
-        for tag in ("bridge", "tunnel"):
-            object_ids.update(el.get("id") for el in road.findall(f"objects/{tag}"))
+        object_ids.update(el.get("id") for el in road.findall("objects/bridge"))
         for el, margin, reach in items:
             (signal_ids if el.tag == "signal" else object_ids)[el.get("id")] += 1
             s, t = float(el.get("s")), float(el.get("t"))

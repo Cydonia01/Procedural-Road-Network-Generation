@@ -148,7 +148,7 @@ section of the config.
   - no ramp may come within 8 m (plus lane widths) of another road.
 
 lsystem builds them on its freeways
-([lsystem](lsystem.md#freeways-tunnels-and-interchanges)).
+([lsystem](lsystem.md#freeways-and-interchanges)).
 
 ## Adding a generator
 

@@ -613,7 +613,7 @@ def scene_meshes(graph: RoadGraph, layers: dict[str, MapLayer], cfg: dict, seed:
                  evals: Optional[dict] = None, ground: bool = True) -> list:
     """The scene's meshes: the ground (with ground and an elevation map), the junction
     fills, and buildings on the ground. With the built .xodr of a draped network the ground
-    is cut around its roads (and the junction fills), and bridges and tunnels get their
+    is cut around its roads (and the junction fills), and bridges get their
     structures; with a cross-section (HD maps) buildings stand setback behind the roads
     (medians included). na: the graph's alignment with the cross-section (final_alignment),
     if already computed; tree, evals: the written .xodr as validation parsed it
@@ -1150,7 +1150,7 @@ def build_parser(config: Optional[dict] = None) -> argparse.ArgumentParser:
     p.add_argument("--map-file", action="append", metavar="KIND=FILE.npz", required=True,
                    help="elevation map (required) and terrain map (colors), repeatable")
     p.add_argument("--xodr", help="built .xodr of a draped network: the ground is cut around its roads "
-                                  "(and its sidecar's junction fills), with bridge and tunnel structures")
+                                  "(and its sidecar's junction fills), with bridge structures")
     p.add_argument("--graph", help="RoadGraph JSON, for --buildings")
     p.add_argument("--buildings", action="store_true", help="add the --graph's buildings")
     p.add_argument("--seed", type=int, default=cfg["seed"], help="building heights (default %(default)s)")

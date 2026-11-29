@@ -29,7 +29,7 @@ flowchart LR
 | Maps | params + grid + seed → `MapLayer` (`.npz` + `.png`) | `kadmos/maps/` | [Input maps](maps.md) |
 | Generate | params + seed (+ `MapSet`) → `RoadGraph` | `kadmos/generators/` | [lsystem](lsystem.md), [Generators](generators.md) |
 | Align | `RoadGraph` + maps → bend radius caps | `kadmos/maps/align.py` | [Heights](heights.md#1-align-bends-that-leave-legal-ground) |
-| Drape | `RoadGraph` + elevation (+ terrain) → heights, bridges, tunnels | `kadmos/maps/drape.py` | [Heights](heights.md#2-drape-heights-from-the-elevation-map) |
+| Drape | `RoadGraph` + elevation (+ terrain) → heights, bridges | `kadmos/maps/drape.py` | [Heights](heights.md#2-drape-heights-from-the-elevation-map) |
 | Separate | `RoadGraph` → overpasses where roads cross without a junction | `kadmos/geometry/grade_separation.py` | [Heights](heights.md#3-grade-separation-overpasses) |
 | Annotate (HD maps) | `RoadGraph` + population (+ style) → cross-section profiles, junction control | `kadmos/maps/annotate.py` | [Input maps](maps.md#annotate-profiles-and-control-from-the-maps) |
 | Build | `RoadGraph` → `.xodr` + `.roadmap.json` | `kadmos/opendrive/` (shape from `kadmos/geometry/`) | [OpenDRIVE builder](opendrive.md), [Road geometry](geometry.md) |
@@ -62,9 +62,9 @@ afterwards around the finished network, for reference only. Without maps,
 ### How heights travel
 
 The builder knows nothing about maps. Heights reach it through the RoadGraph:
-the drape writes `Node.z`, `Edge.profile`, `Edge.bridges` and `Edge.tunnels`.
-The builder fits them into `<elevationProfile>`, `<superelevation>`,
-`<bridge>` and `<tunnel>`. A graph without heights gives a flat `.xodr`.
+the drape writes `Node.z`, `Edge.profile` and `Edge.bridges`.
+The builder fits them into `<elevationProfile>`, `<superelevation>` and
+`<bridge>`. A graph without heights gives a flat `.xodr`.
 Details are in [Heights](heights.md).
 
 ## Design rules
@@ -129,7 +129,7 @@ kadmos/
     image.py               PNG / JPEG / .npy rasters onto a grid
     plot.py                map previews, optionally with roads
     align.py               radius caps for bends whose curve leaves legal ground
-    drape.py               heights, bridges and tunnels for a RoadGraph
+    drape.py               heights and bridges for a RoadGraph
     annotate.py            HD maps: cross-section profiles and junction control from the maps
   generators/
     base.py                RoadNetworkGenerator ABC, registry, params loading
@@ -180,9 +180,9 @@ kadmos/
     drive_check.py         driving every movement and lane with esmini's RoadManager
     screenshot.py          still images rendered by esmini (view --screenshot), headless via xvfb-run
   scene/
-    surface.py             road surfaces of the built .xodr (outer edges with heights, bridges, tunnels)
+    surface.py             road surfaces of the built .xodr (outer edges with heights, bridges)
     ground.py              ground mesh from the maps, cut around the road surfaces, smooth shoreline
-    structures.py          bridge decks, piers and tunnel portals
+    structures.py          bridge decks and piers
     buildings.py           extruded building blocks
     junctions.py           junction surface no lane covers, drawn in asphalt
     parcels.py             blocks split into parcels, one building each, heights from population
@@ -217,6 +217,6 @@ per successful command
 | `net_hd.png` | `pipeline` (HD maps on; `--no-lane-plot` leaves it out), `plot-xodr` | The built lanes coloured by type, with their marks ([plot-xodr](cli-reference.md#plot-map-plot-graph-plot-xodr)) |
 | `net_<kind>.npz`, `.png` | `pipeline --maps`, `map` | Input map and its preview with the roads ([maps](maps.md)) |
 | `net_buildings.osgt` | `pipeline` without a ground (`--no-buildings` leaves it out) | Buildings for esmini ([scene](scene.md)) |
-| `net_scene.osgt` | `pipeline` with an elevation map (`--no-ground` leaves it out), `ground` | Ground mesh, bridge and tunnel structures, junction surface, buildings |
+| `net_scene.osgt` | `pipeline` with an elevation map (`--no-ground` leaves it out), `ground` | Ground mesh, bridge structures, junction surface, buildings |
 | `net.glb` | `pipeline --gltf`, `export-gltf` | Roads (a strip per lane), junction surface, marks, signs and lights, ground, structures, buildings for Blender ([Blender export](scene.md#blender-export-glb)) |
 | `run.yaml` | every recorded command | The command and every parameter that differs from the defaults |

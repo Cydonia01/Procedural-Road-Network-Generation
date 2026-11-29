@@ -15,8 +15,8 @@ the road surfaces of the built .xodr (kadmos.scene.surface):
   between the edge's height plus and minus ``side_slope`` times the distance
   (embankment where the road runs above the land, cut where it runs below),
   instead of a vertical step. Water is only ever lowered.
-- **Bridges and tunnels.** Land under a bridge stays ``under_bridge`` below
-  its deck; ground over a tunnel is left alone (both are not cut out).
+- **Bridges.** Land under a bridge stays ``under_bridge`` below its deck
+  (bridges are not cut out).
 - **Shoreline.** The water area is the union of the water cells, rounded
   over ``shore_smoothing`` terrain cells; cells it crosses are split
   along it, so the shore is a smooth line in water colour on one side and
@@ -138,7 +138,7 @@ def ground_heights(elevation: MapLayer, surfaces: Optional[RoadSurfaces] = None,
                    params: GroundParams = GroundParams(), terrain: Optional[MapLayer] = None,
                    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Grid vertices (x, y, z), each of shape (rows, cols): the elevation map, with side
-    slopes beside the roads, low under bridges, untouched over tunnels."""
+    slopes beside the roads, low under bridges."""
     xs, ys = grid_lines(elevation, params.cell_size)
     x, y = np.meshgrid(xs, ys)
     z = elevation.sample(x, y).astype(float)
@@ -148,7 +148,7 @@ def ground_heights(elevation: MapLayer, surfaces: Optional[RoadSurfaces] = None,
     pts = np.column_stack([x.ravel(), y.ravel()])
     d_edge, j = cKDTree(surfaces.edges[:, :2]).query(pts, distance_upper_bound=params.slope_reach)
     near = np.isfinite(d_edge)
-    # Distance to the nearest bridge or tunnel surface (its centre line less its half width).
+    # Distance to the nearest bridge surface (its centre line less its half width).
     d_span = np.full(len(pts), np.inf)
     deck = np.full(len(pts), np.inf)  # the lowest bridge deck over a vertex
     reach = params.cell_size * math.sqrt(2.0)
@@ -157,9 +157,8 @@ def ground_heights(elevation: MapLayer, surfaces: Optional[RoadSurfaces] = None,
         hit = np.isfinite(d)
         d = np.where(hit, np.maximum(d - sp.half_width, 0.0), np.inf)
         d_span = np.minimum(d_span, d)
-        if sp.kind == "bridge":
-            under = hit & (d <= reach)
-            deck[under] = np.minimum(deck[under], sp.centre[k[under], 2])
+        under = hit & (d <= reach)
+        deck[under] = np.minimum(deck[under], sp.centre[k[under], 2])
     zf = z.ravel().copy()
     slope = near & (d_edge <= d_span)
     ze = surfaces.edges[j[slope], 2] - params.below_road

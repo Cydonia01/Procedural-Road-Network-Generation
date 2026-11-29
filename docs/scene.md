@@ -1,7 +1,7 @@
 # 3D scene
 
-esmini draws only the roads. `kadmos/scene/` adds the ground, bridge and
-tunnel structures and simple buildings around them, as an OpenSceneGraph
+esmini draws only the roads. `kadmos/scene/` adds the ground, bridge
+structures and simple buildings around them, as an OpenSceneGraph
 file esmini loads as its `SceneGraphFile`. The ground and the structures
 follow the built `.xodr` itself (what esmini draws), the buildings the
 [fitted roads](geometry.md#fitted-roads), so nothing covers or floats over a
@@ -17,7 +17,7 @@ python -m cli view out/<hash>/hills.xodr --scenegraph out/<hash>/hills_scene.osg
 
 | Run | Writes | Contents |
 |--------|--------|----------|
-| `pipeline` with an elevation map | `PREFIX_scene.osgt` | Ground, bridges and tunnels, plus the buildings (`--no-buildings` leaves them out) |
+| `pipeline` with an elevation map | `PREFIX_scene.osgt` | Ground and bridges, plus the buildings (`--no-buildings` leaves them out) |
 | `pipeline` without one, or with `--no-ground` | `PREFIX_buildings.osgt` | Buildings only (`--no-buildings`: no scene) |
 | `ground` command | `scene.osgt` | The same, from map files and a built `.xodr` ([CLI](cli-reference.md#ground)) |
 | `pipeline --gltf`, `export-gltf` | `PREFIX.glb` | The same scene with our own road mesh, for Blender ([below](#blender-export-glb)) |
@@ -32,8 +32,8 @@ file. `view --scenegraph` shows it with the roads.
 - **Road surfaces.** `surface.py` reads the built `.xodr`: for every road
   and connecting road, its outer edges every 2 m, with their heights from
   the elevation profile, the superelevation and any lane `<height>` (the
-  generated roads have none). The strips between the edges (outside bridges
-  and tunnels) and the junction fills make up the footprint.
+  generated roads have none). The strips between the edges (outside bridges)
+  and the junction fills make up the footprint.
 - **Mesh.** The elevation map becomes a grid every `cell_size` (20 m). A
   cell a road or the shoreline crosses is triangulated again (constrained
   Delaunay) over the part outside the roads; the other cells keep their two
@@ -49,8 +49,7 @@ file. `view --scenegraph` shows it with the roads.
   height: an embankment where the road runs above the land, a cut where it
   runs below. Water is only ever lowered.
 - **Bridges.** Land under a bridge is lowered to `under_bridge` (2 m) below
-  the deck, never raised. The ground over tunnels is left alone. Neither is
-  cut out.
+  the deck, never raised. It is not cut out.
 - **Shoreline.** The water area is the union of the terrain map's water
   cells, rounded by a closing and an opening `shore_smoothing` cells wide,
   simplified and corner-cut, so the raster's stair steps become a smooth
@@ -65,8 +64,7 @@ file. `view --scenegraph` shows it with the roads.
 ## Structures
 
 `structures.py`, parameters under `structures:` (`enabled: false` leaves
-them out). esmini draws a bridge as a road surface in the air and a tunnel as
-a road under the ground.
+them out). esmini draws a bridge as a road surface in the air.
 
 - **Decks.** Under each `<objects><bridge>` stretch, a deck `deck_depth`
   (1 m) thick, its sides rising `parapet` (1 m) above the road's outer edges.
@@ -74,9 +72,6 @@ a road under the ground.
   `pier_size` (1.5 m) thick and half the deck wide, from below the ground to
   the deck; none on another road, none where the deck is less than 1 m above
   the ground.
-- **Tunnel portals.** At both ends of each `<tunnel>` stretch, two walls
-  beside the road and a lintel `portal_clearance` (5 m) above it, each
-  `portal_frame` (1 m) thick.
 
 ## Junction surface
 

@@ -1,4 +1,4 @@
-"""Grade separation and tunnels (stage C8)."""
+"""Grade separation (stage C8)."""
 
 from __future__ import annotations
 
@@ -14,16 +14,15 @@ from kadmos.geometry.grade_separation import (
     find_crossings,
     separate,
 )
-from kadmos.graph.io import graph_from_dict, graph_to_dict, load_json, save_json
+from kadmos.graph.io import graph_to_dict, load_json, save_json
 from kadmos.graph.model import Edge, Node, RoadGraph
-from kadmos.maps.drape import drape
 from kadmos.maps.model import MapSet
 from kadmos.opendrive.builder import OpenDriveBuilder
 from kadmos.opendrive.hdmap import HdMapParams
 from kadmos.validate.clearance import check_clearance
 from kadmos.validate.continuity import check_continuity
 from kadmos.validate.topology import check_topology
-from tests.test_lsystem_maps import X, Y, elevation, population
+from tests.test_lsystem_maps import X, Y, population
 
 PLAIN = HdMapParams(enabled=False)  # these tests build driving lanes only (HD maps on by default since B10)
 
@@ -143,42 +142,3 @@ def test_separated_highways_have_crossings_and_no_access():
     assert all(clearance_at(g, c) >= GradeSeparationParams().clearance - 1e-3 for c in find_crossings(g))
     OpenDriveBuilder(hd=PLAIN).build(g)
 
-
-# --- tunnels ----------------------------------------------------------------------------------
-
-
-def ridge(height: float = 80.0):
-    """A ridge across the area at x = 600, rising to height."""
-    return elevation(height * np.exp(-((X - 600.0) / 60.0) ** 2))
-
-
-def test_tunnels_through_a_ridge(tmp_path):
-    maps = MapSet(elevation=ridge(), population=population(5000.0))
-    kw = {**BASE, "start": (0.2, 0.5), "highway_max_grade": 0.05}
-    blocked = LSystemGenerator().generate(LSystemParams(**kw), 0, maps)
-    tunneled = LSystemGenerator().generate(LSystemParams(**kw, tunnels=True), 0, maps)
-    assert "tunnels" not in blocked.metadata
-    assert tunneled.metadata.get("tunnels")
-    east = max(n.x for e in tunneled.edges.values() if e.road_class == "highway"
-               for n in (tunneled.nodes[e.from_node], tunneled.nodes[e.to_node]))
-    assert east > 650.0  # through the ridge
-    draped = drape(tunneled, maps.elevation)
-    spans = [(eid, t) for eid, e in draped.edges.items() for t in e.tunnels]
-    assert spans and all(eid in tunneled.metadata["tunnels"] for eid, _ in spans)
-    for eid, _ in spans:  # a constant grade through the hill
-        d, z = draped.edge_profile(eid)
-        assert np.allclose(np.diff(z) / np.diff(d), (z[-1] - z[0]) / d[-1], atol=1e-3)
-    b = OpenDriveBuilder(hd=PLAIN)
-    b.build(draped)
-    b.write(tmp_path / "t.xodr")
-    assert "<tunnel" in (tmp_path / "t.xodr").read_text()
-
-
-def test_tunnels_round_trip_and_validate():
-    g = crossing_graph()
-    g.edges[1].tunnels = [(10.0, 50.0)]
-    back = graph_from_dict(graph_to_dict(g))
-    assert back.edges[1].tunnels == [(10.0, 50.0)]
-    assert "tunnels" not in graph_to_dict(crossing_graph())["edges"][0]  # unset: left out
-    g.edges[1].tunnels = [(10.0, 9999.0)]
-    assert any("tunnel outside" in e for e in g.validate())
