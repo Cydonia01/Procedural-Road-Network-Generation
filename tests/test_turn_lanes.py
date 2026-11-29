@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import logging
 
 import pytest
 from lxml import etree
@@ -326,3 +327,20 @@ def test_arrows_are_polylines_over_shared_corners(tmp_path):
         assert {i for r in refs for i in r} == ids  # every corner is used
         if a.get("name") == "arrow_straight":
             assert len(corners) == 4 and len(refs) == 2
+
+
+@pytest.mark.parametrize("control", [dict(ban_left_highway=True), dict(ban_share=1.0, ban_left_highway=False)])
+def test_no_pocket_where_every_left_turn_is_banned(tmp_path, caplog, control):
+    # a pocket whose left turns are banned would be a full lane leading nowhere
+    hd = dataclasses.replace(HD, control=dataclasses.replace(HD.control, **control))
+    caplog.set_level(logging.INFO, logger="kadmos.opendrive.builder")
+    path, root, sidecar, _ = _build(_highway_with_minor_roads(), tmp_path, hd)
+    assert sidecar.get("banned") and check_hdmap(path) == []
+    assert any("turn pockets left out" in r.getMessage() for r in caplog.records)
+    for use in sidecar["lane_use"]:
+        for lane in use["pockets"]:
+            assert "left" in use["lanes"][str(lane)], use
+    # every driving lane reaching a junction has a movement
+    moved = {(m["from_road"], m["from_lane"]) for m in sidecar["movements"]}
+    for use in sidecar["lane_use"]:
+        assert {(use["road"], int(k)) for k in use["lanes"]} <= moved

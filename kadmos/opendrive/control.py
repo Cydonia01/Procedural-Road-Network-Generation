@@ -405,6 +405,24 @@ def ban_candidates(node_id: int, control: Control, approaches: list[Approach], e
     return {(a.key, k) for k, kind in kinds(a).items() if kind == "left"}, "seeded"
 
 
+def turnless_pockets(ends: list, bans: frozenset) -> set[int]:
+    """Edges of the road ends at one junction whose left-turn pocket would serve no turn:
+    every exit to the approach's left is banned (or it has none). ends: builder RoadEnds
+    (kadmos.opendrive.junctions); bans: (approach key, exit key) pairs."""
+    from kadmos.opendrive.junctions import classify_exits
+
+    exits = {e.key: e.heading_out for e in ends if e.out_lanes}
+    out = set()
+    for e in ends:
+        if not e.pocket_lanes:
+            continue
+        turns = {k: wrap_angle(h - e.heading_in) for k, h in exits.items() if k != e.key}
+        lefts = {k for k, kind in classify_exits(turns).items() if kind == "left"}
+        if not lefts - {b for a, b in bans if a == e.key}:
+            out.add(e.edge_id)
+    return out
+
+
 BAN_SIGNS = {  # the exits an approach keeps -> DE sign (code, subtype)
     frozenset({"right"}): ("209", "20"), frozenset({"straight"}): ("209", "30"), frozenset({"left"}): ("209", "10"),
     frozenset({"straight", "right"}): ("214", "-1"), frozenset({"straight", "left"}): ("214", "10"),

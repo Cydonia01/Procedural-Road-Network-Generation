@@ -75,6 +75,7 @@ from kadmos.opendrive.control import (
     priority_pairs,
     priority_runs,
     turn_graph,
+    turnless_pockets,
     yields_to,
 )
 from kadmos.opendrive.furniture import (
@@ -258,10 +259,19 @@ class OpenDriveBuilder:
         junctions = set(na.junctions)
         loops = loop_edges(graph) if self.hd.enabled else frozenset()
         planes = junction_planes(graph, na, self.design) if heights else None
+        def make(road_id: int, ca: ChainAlignment, no_pockets: frozenset = frozenset()) -> tuple:
+            return self._make_road(graph, ca, road_id, junctions, planes, self.design,
+                                   self.hd.active_cross_section, loops, self.hd.active_marks, no_pockets)
+
+        made = {road_id: make(road_id, ca) for road_id, ca in enumerate(na.chains, 1)}
+        if self.hd.enabled:  # no turn pockets where every left turn is banned
+            drop = self._turnless_pockets(graph, na.junctions, made)
+            for road_id in sorted({r for r, _ in drop}):
+                made[road_id] = make(road_id, na.chains[road_id - 1], frozenset(x for _, x in drop))
+            if drop:
+                log.info("%d turn pockets left out: their left turns are banned", len(drop))
         for road_id, ca in enumerate(na.chains, 1):
-            road, road_ends, spans, layout, roll = self._make_road(
-                graph, ca, road_id, junctions, planes, self.design, self.hd.active_cross_section, loops,
-                self.hd.active_marks)
+            road, road_ends, spans, layout, roll = made[road_id]
             self._layouts[road_id] = layout
             self._roll[road_id] = roll
             if self.hd.enabled and not all(eid in loops for eid in ca.chain.edge_ids):
@@ -404,6 +414,23 @@ class OpenDriveBuilder:
         if control.kind == "signal":
             lanes = {(e.road_id, e.contact): len(e.in_lanes) for e in ends}
             self._signal_junctions.append((junction_id, node_id, approaches, lanes, pairs, prio, clash))
+
+    def _turnless_pockets(self, graph: RoadGraph, nodes, made: dict[int, tuple]) -> set[tuple[int, tuple[int, int]]]:
+        """(road id, (node, edge)) of the approaches whose turn pocket would serve no turn
+        once the bans are decided (control.turnless_pockets). The bans do not depend on the
+        pockets, so the builder decides them again on the rebuilt roads."""
+        ends: dict[int, list[RoadEnd]] = {n: [] for n in nodes}
+        for road_id in sorted(made):
+            for node_id, end in made[road_id][1]:
+                ends[node_id].append(end)
+        self.bans, self._controls = [], {}
+        banned_at = self._decide_bans(graph, nodes, ends)
+        out = set()
+        for node_id, es in ends.items():
+            for edge_id in turnless_pockets(es, banned_at.get(node_id, frozenset())):
+                road_id = next(e.road_id for e in es if e.edge_id == edge_id)
+                out.add((road_id, (node_id, edge_id)))
+        return out
 
     def _decide_bans(self, graph: RoadGraph, nodes, ends: dict[int, list[RoadEnd]]) -> dict[int, frozenset]:
         """Each junction's control, and its banned turns: the candidates of
@@ -813,16 +840,17 @@ class OpenDriveBuilder:
         graph: RoadGraph, ca: ChainAlignment, road_id: int, junctions: set[int],
         planes: Optional[dict[int, JunctionPlane]] = None, design: DesignParams = DesignParams(),
         cross_section: Optional[CrossSectionParams] = None, loops: frozenset[int] = frozenset(),
-        marks: Optional[RoadMarkParams] = None,
+        marks: Optional[RoadMarkParams] = None, no_pockets: frozenset[tuple[int, int]] = frozenset(),
     ) -> tuple[xodr.Road, list[tuple[int, RoadEnd]], list[tuple[float, float]], LaneLayout, tuple[list, list]]:
         """The chain's road, its ends at junctions, its bridges as (s, length), its lane layout
-        and its elevation and superelevation records (s, a, b, c, d)."""
+        and its elevation and superelevation records (s, a, b, c, d); no_pockets: (node, edge)
+        approaches that get no turn pocket."""
         planview = xodr.PlanView()
         for piece in ca.alignment.pieces:
             planview.add_fixed_geometry(piece_geometry(piece), piece.start.x, piece.start.y, piece.start.hdg)
         ids = ca.chain.edge_ids
         name = f"edge_{ids[0]}" if len(ids) == 1 else "edges_" + "_".join(map(str, ids))
-        layout = lane_layout(graph, ca, cross_section, frozenset(junctions), loops)
+        layout = lane_layout(graph, ca, cross_section, frozenset(junctions), loops, no_pockets)
         rm = None if marks is None or cross_section is None else road_marks(
             graph, ca, frozenset(junctions), marks, cross_section.profile)
         road = xodr.Road(road_id, planview, make_lane_sections(layout, rm), name=name)
