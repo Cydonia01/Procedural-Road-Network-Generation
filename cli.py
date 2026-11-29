@@ -663,16 +663,17 @@ def scene_meshes(graph: RoadGraph, layers: dict[str, MapLayer], cfg: dict, seed:
 def export_scene_glb(path: Path, xodr: Optional[Path], meshes: list, cfg: dict,
                      tree: Optional[etree._ElementTree] = None, evals: Optional[dict] = None,
                      cars: Optional[int] = None, seed: int = 0) -> None:
-    """The .xodr's lanes, the scene meshes and driving cars (cars, default traffic.cars;
-    routes from seed) as one .glb (for Blender)."""
+    """The .xodr's lanes, the scene meshes, trees and driving cars (cars, default traffic.cars;
+    routes and trees from seed) as one .glb (for Blender)."""
     from kadmos.scene.export import GltfParams, export_glb
     from kadmos.scene.traffic import TrafficParams
+    from kadmos.scene.trees import TreeParams
 
     traffic = {**section(cfg, "traffic"), **({"cars": cars} if cars is not None else {})}
     with timed("glTF"):
         source = tree.getroot() if tree is not None else xodr
         export_glb(path, source, meshes, GltfParams(**section(cfg, "gltf")), evals,
-                   TrafficParams(seed=seed, **traffic))
+                   TrafficParams(seed=seed, **traffic), TreeParams(seed=seed, **section(cfg, "trees")))
 
 
 def load_layers(items: Optional[list[str]], flag: str = "--map-file") -> dict[str, MapLayer]:

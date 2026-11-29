@@ -13,8 +13,10 @@ import pytest
 
 from kadmos.config import DEFAULTS, section
 from kadmos.opendrive.furniture import LIGHT_TYPE
+from kadmos.scene.export import FACADE_BANDS
 from kadmos.scene.signals import SIGNS
 from kadmos.scene.textures import load_library
+from kadmos.scene.trees import FOREST_FLOOR
 
 ROOT = Path(__file__).resolve().parents[1] / "scripts"
 
@@ -40,7 +42,9 @@ def _zip(asset: str, res: str, maps=("Color", "NormalGL", "Roughness", "AmbientO
 
 def test_materials_are_ones_the_export_writes():
     lanes = {f"lane_{k}" for k in section(DEFAULTS, "gltf", "lane_colors")}
-    scene = {"concrete", "ground_land", "ground_vegetation", "building_wall", "building_roof"}
+    walls = {name for _, names in FACADE_BANDS for name in names}
+    scene = {"concrete", "ground_land", "ground_vegetation", FOREST_FLOOR, "building_roof"} | walls
+    assert walls <= set(fetch.MATERIALS)  # every facade the export picks has a texture
     assert set(fetch.MATERIALS) <= lanes | scene
     assert set(fetch.MATERIALS.values()) <= set(fetch.TEXTURES)
     # every sign type the export shapes, and every speed the builder posts (10 to 130 km/h)
@@ -65,15 +69,19 @@ def test_fetch_writes_a_manifest_the_export_reads(tmp_path, monkeypatch):
         asked.append(url)
         if "ambientcg" in url:
             asset = url.split("file=")[1].split("_")[0]
-            return _zip(asset, "1K")
+            return _zip(asset, "2K")
+        if "polyhaven" in url:
+            assert url.endswith(f"{fetch.SKY}_2k.hdr")
+            return b"#?RADIANCE fake"
         return b"<html>not found</html>" if "206" in url else b"\x89PNG fake"
 
     out = fetch.fetch(tmp_path, get=get, pause=0)
     assert "sign_DE_206" not in out["signs"] and "sign_DE_205" in out["signs"]  # not a PNG: left out
     assert (tmp_path / "asphalt" / "normal.jpg").read_bytes() == b"Asphalt033-NormalGL"
     assert json.loads((tmp_path / "manifest.json").read_text()) == out
+    assert out["sky"]["file"] == "sky/sky.hdr" and (tmp_path / "sky" / "sky.hdr").read_bytes() == b"#?RADIANCE fake"
     lib = load_library(tmp_path)
-    assert lib.materials["lane_driving"].tile == (2.5, 2.5) and "sign_DE_205" in lib.signs
+    assert lib.materials["lane_driving"].tile == (4.0, 4.0) and "sign_DE_205" in lib.signs  # worn asphalt
     n = len(asked)
     fetch.fetch(tmp_path, get=get, pause=0)  # kept: only the missing sign is asked for again
     assert len(asked) == n + 1

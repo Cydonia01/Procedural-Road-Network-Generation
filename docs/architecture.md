@@ -195,6 +195,7 @@ kadmos/
     textures.py            the texture library (scripts/fetch_textures.py) the .glb embeds
     traffic.py             cars for the .glb: lane graph of the .xodr, routes, glTF animation keys, paints, wheels
     vehicles.py            the vehicle model library (openx-assets, scripts/fetch_vehicles.py) the cars use, their wheels
+    trees.py               low-poly trees on the ground's vegetation (forest, parks) for the .glb, instanced
 scripts/                   standalone tools: fetch_textures.py (texture library, run once),
                            blender_scene.py (a .glb in Blender with sun, sky, camera, car timeline; .blend, render)
                            fetch_vehicles.py (openx-assets vehicle models, run once)

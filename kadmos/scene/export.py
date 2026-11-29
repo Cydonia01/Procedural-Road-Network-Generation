@@ -3,8 +3,13 @@ the scene meshes the .osgt holds (ground, junction fills, structures, buildings)
 
 Nodes: "roads" (one primitive per lane material, plus the junction fills in
 lane_driving), "marks" (kadmos.scene.marks), "signals" (signs and lights,
-kadmos.scene.signals), "ground" (ground_land, ground_vegetation, water),
-"structures" (concrete), "buildings" (building_wall, building_roof).
+kadmos.scene.signals), "ground" (ground_land, ground_vegetation,
+ground_forest, water), "structures" (concrete), "buildings"
+(building_wall_<facade>, building_roof), trees_<kind> (kadmos.scene.trees).
+
+Each building's walls get a facade by its height (FACADE_BANDS: brick and
+office blocks low, office and grey mid-rise, grey and glass towers high),
+picked by its roof height, so all walls of a building match.
 
 UVs are in metres: (s, t) on roads and marks, (x, y) on fills, ground and
 anything facing up, along and up a face on walls; sign faces 0..1. Materials
@@ -34,11 +39,30 @@ from kadmos.scene.roads import road_primitives
 from kadmos.scene.signals import signal_primitives
 from kadmos.scene.textures import TextureLibrary, load_library
 from kadmos.scene.traffic import TrafficParams, traffic_nodes
+from kadmos.scene.trees import (
+    FOREST_FLOOR,
+    FOREST_TINT,
+    TreeParams,
+    forest_region,
+    split_forest,
+    tree_nodes,
+)
 
 log = logging.getLogger(__name__)
 
 _D = section(DEFAULTS, "gltf")
 RGB = tuple[float, float, float]
+# facade bands: (walls up to this height [m], the wall materials it picks from)
+FACADE_BANDS: list[tuple[float, tuple[str, ...]]] = [
+    (20.0, ("building_wall_brick", "building_wall_office")),
+    (40.0, ("building_wall_brick", "building_wall_office", "building_wall_grey")),
+    (float("inf"), ("building_wall_grey", "building_wall_glass", "building_wall_curtain")),
+]
+FACADE_TINTS: dict[str, RGB] = {  # untextured walls: the buildings' colour times this
+    "building_wall_brick": (0.95, 0.78, 0.68), "building_wall_office": (1.0, 1.0, 1.0),
+    "building_wall_grey": (0.75, 0.77, 0.8), "building_wall_glass": (0.6, 0.7, 0.8),
+    "building_wall_curtain": (0.5, 0.56, 0.65),
+}
 
 
 @dataclass(frozen=True)
@@ -85,13 +109,28 @@ def box_uvs(tris: np.ndarray, normals: np.ndarray) -> np.ndarray:
     return np.where(up[:, None, None], tris[:, :, :2], side)
 
 
+def facade(height: np.ndarray, top: np.ndarray) -> np.ndarray:
+    """Wall material per wall (its height and its top [m]): one of the facades of its
+    height band (FACADE_BANDS), picked by a hash of the top, which the walls of one building
+    share."""
+    out = np.empty(len(height), dtype=object)
+    band = np.searchsorted([b for b, _ in FACADE_BANDS[:-1]], height, side="right")
+    key = (np.round(top * 100).astype(np.int64) * 2654435761) % (1 << 32)
+    for k, (_, names) in enumerate(FACADE_BANDS):
+        mask = band == k
+        out[mask] = np.array(names, dtype=object)[(key[mask] >> 7) % len(names)]
+    return out
+
+
 def building_parts(mesh: Mesh) -> list[Primitive]:
-    """Walls (building_wall) and roofs (building_roof) with box UVs."""
+    """Walls (building_wall_<facade>, by facade()) and roofs (building_roof) with box UVs."""
     tris, normals = np.asarray(mesh.tris, float).reshape(-1, 3, 3), np.asarray(mesh.normals, float).reshape(-1, 3)
     uvs = box_uvs(tris, normals)
     roof = normals[:, 2] > 0.5
-    return [_soup(name, tris[mask], normals[mask], uvs[mask])
-            for name, mask in (("building_wall", ~roof), ("building_roof", roof)) if mask.any()]
+    z = tris[:, :, 2]
+    wall = np.where(roof, "building_roof", facade(z.max(axis=1) - z.min(axis=1), z.max(axis=1)))
+    return [_soup(name, tris[wall == name], normals[wall == name], uvs[wall == name])
+            for name in sorted(set(wall))]
 
 
 def ground_parts(mesh: IndexedMesh, colors: bool = True) -> list[Primitive]:
@@ -120,11 +159,12 @@ def ground_parts(mesh: IndexedMesh, colors: bool = True) -> list[Primitive]:
 
 def scene_nodes(xodr: Union[str, Path, etree._Element, None], meshes: list[Union[Mesh, IndexedMesh]],
                 params: GltfParams = GltfParams(), evals: Optional[dict] = None,
-                library: Optional[TextureLibrary] = None, traffic: Optional[TrafficParams] = None
-                ) -> tuple[list[Node], list[Material]]:
+                library: Optional[TextureLibrary] = None, traffic: Optional[TrafficParams] = None,
+                trees: Optional[TreeParams] = None) -> tuple[list[Node], list[Material]]:
     """Nodes and the materials they use: the .xodr's lanes, marks and signals (if given),
-    the scene meshes, and traffic.cars driving cars (kadmos.scene.traffic); with textures
-    from library (default: the one in params.textures)."""
+    the scene meshes, traffic.cars driving cars (kadmos.scene.traffic) and trees on the
+    ground's vegetation (kadmos.scene.trees, if enabled); with textures from library
+    (default: the one in params.textures)."""
     library = load_library(params.textures) if library is None else library
     nodes: dict[str, Node] = {}
     colors: dict[str, RGB] = {f"lane_{k}": tuple(v) for k, v in params.lane_colors.items()}
@@ -148,10 +188,13 @@ def scene_nodes(xodr: Union[str, Path, etree._Element, None], meshes: list[Union
             textured = {"ground_land", "ground_vegetation"} <= set(library.materials)
             prims, node = ground_parts(mesh, colors=not textured), "ground"
             # white: the vertex colours, or the textures, show as they are
-            colors.update({"ground_land": (1.0, 1.0, 1.0), "ground_vegetation": (1.0, 1.0, 1.0)})
+            colors.update({"ground_land": (1.0, 1.0, 1.0), "ground_vegetation": (1.0, 1.0, 1.0),
+                           FOREST_FLOOR: (1.0, 1.0, 1.0) if textured else FOREST_TINT})
         elif mesh.name == "buildings" and isinstance(mesh, Mesh):
             prims, node = building_parts(mesh), "buildings"
-            colors.update({"building_wall": tuple(mesh.colors), "building_roof": tuple(mesh.colors)})
+            colors["building_roof"] = tuple(mesh.colors)
+            colors.update({name: tuple(float(c) * t for c, t in zip(mesh.colors, tint))
+                           for name, tint in FACADE_TINTS.items()})
         elif mesh.name == "structures" and isinstance(mesh, Mesh):
             tris = np.asarray(mesh.tris, float).reshape(-1, 3, 3)
             normals = np.asarray(mesh.normals, float).reshape(-1, 3)
@@ -164,6 +207,16 @@ def scene_nodes(xodr: Union[str, Path, etree._Element, None], meshes: list[Union
             colors.setdefault(mesh.name, tuple(mesh.colors) if isinstance(mesh, Mesh)
                               and not isinstance(mesh.colors, list) else (1.0, 1.0, 1.0))
         nodes.setdefault(node, Node(node)).primitives.extend(prims)
+    if trees is not None and trees.enabled and "ground" in nodes:
+        ground = nodes["ground"]
+        vegetation = [p for p in ground.primitives if p.material == "ground_vegetation"]
+        forest = forest_region(vegetation, trees)
+        ground.primitives = [q for p in ground.primitives
+                             for q in (split_forest(p, forest) if p.material == "ground_vegetation" else [p])]
+        obstacles = [p for k in ("roads", "structures", "buildings") if k in nodes for p in nodes[k].primitives]
+        tree_list, tree_materials = tree_nodes(vegetation, obstacles, trees, forest)
+        nodes.update({n.name: n for n in tree_list})
+        extra = extra + tree_materials
     used = {p.material for n in nodes.values() for p in n.primitives}
     by_name = {m.name: m for m in extra}
     by_name.update({name: special[name] if name in special else Material(name, colors[name])
@@ -174,9 +227,10 @@ def scene_nodes(xodr: Union[str, Path, etree._Element, None], meshes: list[Union
 
 def export_glb(path: Union[str, Path], xodr: Union[str, Path, etree._Element, None],
                meshes: list[Union[Mesh, IndexedMesh]], params: GltfParams = GltfParams(),
-               evals: Optional[dict] = None, traffic: Optional[TrafficParams] = None) -> None:
-    """Write the scene (lanes, marks and signals of the .xodr, the scene meshes and driving
-    cars) to one .glb."""
-    nodes, materials = scene_nodes(xodr, meshes, params, evals, traffic=traffic)
+               evals: Optional[dict] = None, traffic: Optional[TrafficParams] = None,
+               trees: Optional[TreeParams] = None) -> None:
+    """Write the scene (lanes, marks and signals of the .xodr, the scene meshes, trees and
+    driving cars) to one .glb."""
+    nodes, materials = scene_nodes(xodr, meshes, params, evals, traffic=traffic, trees=trees)
     origin = write_glb(path, nodes, materials)
     log.info("glTF origin (subtracted from every point) [m]: %.0f %.0f %.0f", *origin)

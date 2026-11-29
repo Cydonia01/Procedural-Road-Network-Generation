@@ -15,7 +15,7 @@ from kadmos.graph.io import load_json
 from kadmos.maps.terrain import LAND, TERRAIN_COLORS, VEGETATION, WATER
 from kadmos.opendrive.builder import OpenDriveBuilder
 from kadmos.opendrive.hdmap import HdMapParams
-from kadmos.scene.export import GltfParams, box_uvs, building_parts, ground_parts, scene_nodes
+from kadmos.scene.export import FACADE_BANDS, GltfParams, box_uvs, building_parts, facade, ground_parts, scene_nodes
 from kadmos.scene.gltf import Material, Node, Primitive, accessor_array, linear, read_glb, write_glb
 from kadmos.scene.junctions import SceneParams, junction_fill_mesh
 from kadmos.scene.marks import dashes, lane_mark_strips, mark_lines, mark_primitives, object_mark_strips
@@ -276,8 +276,20 @@ def test_box_uvs_run_along_walls_and_up_from_their_base():
 def test_buildings_split_into_walls_and_roofs():
     tris = [((0, 0, 0), (4, 0, 0), (4, 0, 3)), ((0, 0, 3), (4, 0, 3), (4, 4, 3))]
     parts = building_parts(Mesh("buildings", tris, [(0, -1, 0), (0, 0, 1)], (0.7, 0.6, 0.5)))
-    assert [p.material for p in parts] == ["building_wall", "building_roof"]
+    assert [p.material for p in parts] == ["building_roof", "building_wall_brick"]  # a 3 m wall: low
     assert all(len(p.indices) == 3 and p.uvs is not None for p in parts)
+
+
+def test_facades_follow_the_height_and_match_per_building():
+    low, mid, high = (set(names) for _, names in FACADE_BANDS)
+    tops = np.arange(10.0, 70.0, 0.37)
+    heights = tops - 1.0
+    picked = facade(heights, tops)
+    for h, name in zip(heights, picked):
+        assert name in (low if h <= 20 else mid if h <= 40 else high)
+    assert set(picked) == low | mid | high  # every facade gets used
+    np.testing.assert_array_equal(facade(heights, tops), picked)  # by the top: the same per building
+    assert len(set(facade(np.full(4, 30.0), np.full(4, 31.5)))) == 1
 
 
 def test_ground_splits_into_land_vegetation_and_water():
