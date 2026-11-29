@@ -66,9 +66,23 @@ class Primitive:
 
 
 @dataclass
+class Keyframes:
+    """A node's motion: at each time [s], its position (world, z-up) and its rotation as a
+    quaternion (x, y, z, w) in glTF's y-up axes. Linear interpolation between keys."""
+
+    times: np.ndarray  # (k,), increasing
+    positions: np.ndarray  # (k, 3)
+    rotations: np.ndarray  # (k, 4)
+
+
+@dataclass
 class Node:
+    """Primitives in world coordinates; with motion, in the node's own frame (z-up, x
+    forward) instead, placed by the keyframes."""
+
     name: str
     primitives: list[Primitive] = field(default_factory=list)
+    motion: Optional[Keyframes] = None
 
 
 def from_mesh(mesh: Union[Mesh, IndexedMesh], material: str, planar_uv: bool = False) -> Primitive:
@@ -89,8 +103,9 @@ def from_mesh(mesh: Union[Mesh, IndexedMesh], material: str, planar_uv: bool = F
 
 
 def scene_origin(nodes: list[Node]) -> np.ndarray:
-    """Centre of the bounding box of every position, rounded to whole metres."""
-    pts = [p.positions for n in nodes for p in n.primitives if len(p.positions)]
+    """Centre of the bounding box of every position (of nodes without motion), rounded to
+    whole metres."""
+    pts = [p.positions for n in nodes if n.motion is None for p in n.primitives if len(p.positions)]
     if not pts:
         return np.zeros(3)
     allp = np.vstack(pts)
@@ -155,7 +170,8 @@ def write_glb(path: Union[str, Path], nodes: list[Node], materials: list[Materia
         raw = np.ascontiguousarray(data).tobytes()
         while len(blob) % 4:
             blob.append(0)
-        views.append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(raw), "target": target})
+        view = {"buffer": 0, "byteOffset": len(blob), "byteLength": len(raw)}
+        views.append({**view, "target": target} if target else view)  # animation data: no target
         blob.extend(raw)
         acc = {"bufferView": len(views) - 1, "componentType": UINT if data.dtype == np.uint32 else FLOAT,
                "count": int(data.shape[0]), "type": kind}
@@ -166,7 +182,10 @@ def write_glb(path: Union[str, Path], nodes: list[Node], materials: list[Materia
         return len(accessors) - 1
 
     gl_meshes, gl_nodes = [], []
+    channels: list[dict] = []
+    anim_samplers: list[dict] = []
     for node in nodes:
+        local = np.zeros(3) if node.motion is not None else origin  # moving nodes: own frame
         prims = []
         for p in node.primitives:
             if len(p.indices) < 3:
@@ -174,7 +193,7 @@ def write_glb(path: Union[str, Path], nodes: list[Node], materials: list[Materia
             if p.material not in mat_index:
                 raise ValueError(f"primitive of {node.name!r} names unknown material {p.material!r}")
             attrs = {
-                "POSITION": add(_y_up(p.positions - origin).astype(np.float32), "VEC3", ARRAY_BUFFER, True),
+                "POSITION": add(_y_up(p.positions - local).astype(np.float32), "VEC3", ARRAY_BUFFER, True),
                 "NORMAL": add(_y_up(p.normals).astype(np.float32), "VEC3", ARRAY_BUFFER),
             }
             if p.uvs is not None:
@@ -184,9 +203,22 @@ def write_glb(path: Union[str, Path], nodes: list[Node], materials: list[Materia
             prims.append({"attributes": attrs, "indices": add(np.asarray(p.indices, np.uint32), "SCALAR",
                                                               ELEMENT_ARRAY_BUFFER),
                           "material": mat_index[p.material], "mode": 4})
-        if prims:
-            gl_meshes.append({"name": node.name, "primitives": prims})
-            gl_nodes.append({"name": node.name, "mesh": len(gl_meshes) - 1})
+        if not prims:
+            continue
+        gl_meshes.append({"name": node.name, "primitives": prims})
+        gl_node: dict = {"name": node.name, "mesh": len(gl_meshes) - 1}
+        if node.motion is not None:
+            m = node.motion
+            moved = _y_up(np.asarray(m.positions, float) - origin).astype(np.float32)
+            turned = np.asarray(m.rotations, np.float32)
+            gl_node["translation"] = [float(v) for v in moved[0]]
+            gl_node["rotation"] = [float(v) for v in turned[0]]
+            times = add(np.asarray(m.times, np.float32).reshape(-1, 1), "SCALAR", 0, True)
+            for channel, values, kind in (("translation", moved, "VEC3"), ("rotation", turned, "VEC4")):
+                anim_samplers.append({"input": times, "output": add(values, kind, 0), "interpolation": "LINEAR"})
+                channels.append({"sampler": len(anim_samplers) - 1,
+                                 "target": {"node": len(gl_nodes), "path": channel}})
+        gl_nodes.append(gl_node)
 
     gl_materials = []
     for m in materials:
@@ -214,6 +246,8 @@ def write_glb(path: Union[str, Path], nodes: list[Node], materials: list[Materia
     }
     if images:
         doc["images"], doc["textures"], doc["samplers"] = images, textures, samplers
+    if channels:
+        doc["animations"] = [{"name": "traffic", "channels": channels, "samplers": anim_samplers}]
     if transform_used:
         doc["extensionsUsed"] = ["KHR_texture_transform"]
     while len(blob) % 4:

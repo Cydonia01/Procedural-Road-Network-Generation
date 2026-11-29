@@ -193,8 +193,9 @@ kadmos/
     gltf.py                binary glTF 2.0 writer (y-up, origin near the centre)
     export.py              the scene and the roads as one .glb (nodes, materials, UVs)
     textures.py            the texture library (scripts/fetch_textures.py) the .glb embeds
+    traffic.py             cars for the .glb: lane graph of the .xodr, routes, glTF animation keys
 scripts/                   standalone tools: fetch_textures.py (texture library, run once),
-                           blender_scene.py (a .glb in Blender with sun, sky, camera; .blend, render)
+                           blender_scene.py (a .glb in Blender with sun, sky, camera, car timeline; .blend, render)
 assets/textures/           texture library from fetch_textures.py (git-ignored)
 tests/                     pytest suite; fixtures/ and data/ hold RoadGraph JSONs
 runs/                      example runs (examples.sh, generated README) and inputs

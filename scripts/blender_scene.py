@@ -1,7 +1,8 @@
 """Open a KADMOS .glb in Blender with light, sky and a camera; save a .blend and/or render.
 
     blender -b --python scripts/blender_scene.py -- NET.glb [--blend OUT.blend] [--render OUT.png]
-            [--engine eevee|cycles] [--samples N] [--size W H] [--camera X,Y,Z,TX,TY,TZ]
+            [--engine eevee|cycles] [--samples N] [--size W H] [--camera=X,Y,Z,TX,TY,TZ]
+            [--follow N] [--frame F] [--fps 24]
     blender --python scripts/blender_scene.py -- NET.glb          # the same, left open in the UI
 
 (Flatpak: ``flatpak run org.blender.Blender`` for ``blender``; paths absolute,
@@ -18,7 +19,11 @@ This script adds what glTF has no place for:
 - clip distances fitting a city several kilometres wide, in the camera and in
   every 3D view, and those views in Material Preview (Solid shading shows no
   textures),
-- the render settings (engine, samples, size).
+- the render settings (engine, samples, size),
+- with cars in the .glb (``--cars``): the timeline over their animation
+  (Space plays it, looping), and with --follow N a camera riding behind car N
+  (the scene camera; Numpad 0 looks through it). The viewport camera stays
+  free: orbit, pan, or fly / walk (Shift+`).
 """
 
 from __future__ import annotations
@@ -28,6 +33,7 @@ import math
 import sys
 from typing import Optional
 
+CHASE_OFFSET = (-12.0, 0.0, 4.5)  # follow camera behind and above the car, in its frame [m]
 SKY_TYPES = ("MULTIPLE_SCATTERING", "NISHITA", "SINGLE_SCATTERING", "HOSEK_WILKIE")
 ENGINES = {"eevee": ("BLENDER_EEVEE", "BLENDER_EEVEE_NEXT"), "cycles": ("CYCLES",)}
 
@@ -44,6 +50,10 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--size", type=int, nargs=2, default=(1920, 1080), metavar=("W", "H"),
                    help="render size [px] (default 1920 1080)")
     p.add_argument("--camera", help="X,Y,Z,TX,TY,TZ: camera position and target [m] (default: overview)")
+    p.add_argument("--follow", type=int, metavar="N",
+                   help="camera behind car N (cars: export-gltf / pipeline --gltf with --cars)")
+    p.add_argument("--frame", type=int, default=1, help="frame --render shows (default %(default)s)")
+    p.add_argument("--fps", type=int, default=24, help="playback frames per second (default %(default)s)")
     args = p.parse_args(own)
     if args.camera is not None:
         values = [float(v) for v in args.camera.split(",")]
@@ -116,6 +126,26 @@ def main(argv: Optional[list[str]] = None) -> None:
                 if space.type == "VIEW_3D":
                     space.clip_start, space.clip_end = 0.1, 4 * size
                     space.shading.type = "MATERIAL"  # textures and colours; Solid shows grey clay
+
+    # the cars' animation: the timeline covers it, looping when played (Space)
+    scene.render.fps = args.fps
+    ends = [a.frame_range[1] for a in bpy.data.actions]
+    if ends:
+        scene.frame_start, scene.frame_end = 1, int(math.ceil(max(ends)))
+    if args.follow is not None:
+        name = f"car_{args.follow:03d}"
+        car = scene.objects.get(name)
+        if car is None:
+            raise SystemExit(f"{args.glb}: no {name} (export with --cars)")
+        follow = bpy.data.objects.new("follow camera", bpy.data.cameras.new("follow camera"))
+        follow.parent = car
+        follow.location = CHASE_OFFSET
+        follow.rotation_euler = (Vector((6.0, 0.0, 1.0)) - Vector(CHASE_OFFSET)).to_track_quat("-Z", "Y").to_euler()
+        follow.data.lens = 28
+        follow.data.clip_start, follow.data.clip_end = 0.1, 4 * size
+        scene.collection.objects.link(follow)
+        scene.camera = follow
+    scene.frame_set(args.frame)
 
     # render settings
     for engine in ENGINES[args.engine]:  # render engines register at run time: try their names

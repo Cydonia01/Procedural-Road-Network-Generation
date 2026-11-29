@@ -56,7 +56,7 @@ These go **before** the command, e.g. `python -m cli -v pipeline ...`:
 Every default lives in [`kadmos/defaults.yaml`](../kadmos/defaults.yaml),
 one section per component. Examples: `generators.<name>`,
 `maps.<kind>.<name>`, `drape`, `design`, `opendrive`, `hdmap`,
-`cross_section`, `turn_lanes`, `road_marks`, `junction_control`, `traffic_lights`, `annotate`, `pipeline`, `scene`, `ground`, `structures`, `buildings`, `gltf`, `esmini`.
+`cross_section`, `turn_lanes`, `road_marks`, `junction_control`, `traffic_lights`, `annotate`, `pipeline`, `scene`, `ground`, `structures`, `buildings`, `gltf`, `traffic`, `esmini`.
 
 Parameters are layered. Each layer overrides the one before it:
 
@@ -182,6 +182,7 @@ the stage summary at the end gathers their checks.
 | `--buildings`, `--no-buildings` | Buildings ([scene](scene.md)): in `PREFIX_scene.osgt` with the ground, else in `PREFIX_buildings.osgt` (default `pipeline.buildings`, on) |
 | `--ground`, `--no-ground` | `PREFIX_scene.osgt`: the ground cut around the roads and bridges, plus the buildings (default `pipeline.ground`, on when there is an elevation map; asking `--ground` without one is an error) |
 | `--gltf`, `--no-gltf` | `PREFIX.glb` for Blender: the lanes, marks, signs and lights of the built `.xodr`, the junction fills, and the ground, structures and buildings of the scene ([Blender export](scene.md#blender-export-glb)) (default `pipeline.gltf`, off) |
+| `--cars N` | With `--gltf`: N cars driving through the `.glb`, animated ([cars](scene.md#cars)) (default `traffic.cars`, 0) |
 | `--drive-check`, `--no-drive-check` | Run [drive-check](#drive-check), if there are no errors so far (default `pipeline.drive_check`, on) |
 | `--lane-plot`, `--no-lane-plot` | With HD maps, draw the built lanes to `PREFIX_hd.png` ([plot-xodr](#plot-map-plot-graph-plot-xodr); about 5 s on a city) (default `pipeline.lane_plot`, on) |
 
@@ -290,7 +291,7 @@ buildings. Parameters go in `ground:` and `structures:`. See [3D scene](scene.md
 
 ```bash
 python -m cli export-gltf NET.xodr [-o OUT.glb] [--map-file elevation=E.npz --map-file terrain=T.npz] \
-    [--graph NET.json --buildings] [--seed N]                                 # default: NET.glb
+    [--graph NET.json --buildings] [--seed N] [--cars N]                      # default: NET.glb
 ```
 
 The lanes, marks, signs and lights of a built `.xodr` and its sidecar's
@@ -299,6 +300,8 @@ roads, so the network must be draped) and the bridge structures.
 `--buildings` adds the `--graph`'s buildings. Parameters go in `gltf:`
 (sampling step, lane colours, `marks`, `mark_lift`, `signals`, `textures`: the
 library from `scripts/fetch_textures.py`, embedded when there), `ground:`, `structures:` and `buildings:`.
+`--cars N` adds N animated cars ([cars](scene.md#cars); `traffic:` section,
+routes from `--seed`).
 See [Blender export](scene.md#blender-export-glb).
 
 ## view

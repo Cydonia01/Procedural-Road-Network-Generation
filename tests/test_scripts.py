@@ -84,7 +84,8 @@ def test_blender_script_arguments():
     args = blender.parse_args(["blender", "-b", "--python", "x.py", "--", "net.glb", "--render", "a.png",
                                "--camera=-1,2,3,4,5,6"])
     assert args.glb == "net.glb" and args.render == "a.png" and args.camera == [-1, 2, 3, 4, 5, 6]
-    assert args.engine == "eevee" and args.blend is None
+    assert args.engine == "eevee" and args.blend is None and args.follow is None and args.frame == 1
+    assert blender.parse_args(["--", "net.glb", "--follow", "3", "--frame", "240"]).follow == 3
     with pytest.raises(SystemExit):
         blender.parse_args(["--", "net.glb", "--camera", "1,2,3"])
     x, y, z, tx, ty, tz = blender.overview((0, 0, 0), (100, 100, 10))

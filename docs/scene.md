@@ -174,6 +174,7 @@ Any glTF viewer then shows the textured scene. Each `.glb` grows by about
 ```bash
 blender -b --python scripts/blender_scene.py -- NET.glb --blend NET.blend [--render NET.png]
         [--engine eevee|cycles] [--samples N] [--size W H] [--camera=X,Y,Z,TX,TY,TZ]
+        [--follow N] [--frame F] [--fps 24]
 ```
 
 Use `flatpak run org.blender.Blender` for `blender` with the Flatpak, and
@@ -192,6 +193,39 @@ The script imports the `.glb` and adds what glTF has no place for:
 
 It then saves a `.blend` and/or renders one image. Cycles renders without a
 GPU; EEVEE needs one.
+
+### Cars
+
+`--cars N` (with `export-gltf`, or `pipeline --gltf`) adds N cars that drive
+through the city as glTF animations (`traffic.py`, parameters under
+`traffic:`). They are for presentation only, like the cars of esmini's
+viewer: each follows lane centres and takes a random way at each junction,
+and does not see other cars, signals or right of way.
+
+- **Lane graph.** Built from the `.xodr`'s links: lane links between lane
+  sections, road links with their contact points, and junction connections
+  onto connecting roads. Right-hand traffic: lanes with negative ids run in
+  +s. Lanes from which every way ends (a lane that tapers out, a road that
+  ends, a turn pocket without a turn) are cut off, so cars keep driving.
+- **Routes.** Cars start on driving lanes outside junctions, at least
+  `traffic.spacing` (30 m) apart. Each drives at its road's `<speed>` for
+  `traffic.duration` (120 s), keyed `traffic.rate` (10) times a second,
+  heading and pitch along its lane. Routes are deterministic for `--seed`.
+- **Models.** Low-poly cars (body, cabin, wheels) in six colours. Each is
+  an object `car_NNN` with an animation.
+
+In Blender:
+
+- **Space** plays the animation, looping; the scene script sets the
+  timeline to its length.
+- The viewport stays yours: orbit, pan, or fly / walk mode (Shift+\`).
+- `--follow N` adds a camera riding behind car N (Numpad 0 looks through
+  it). Use `--frame F` to render that moment.
+
+```bash
+python -m cli pipeline lsystem --preset hill_town --maps --gltf --cars 20 -o hills
+flatpak run org.blender.Blender --python $PWD/scripts/blender_scene.py -- $PWD/out/<hash>/hills.glb --follow 0
+```
 
 ### What the .glb holds
 
