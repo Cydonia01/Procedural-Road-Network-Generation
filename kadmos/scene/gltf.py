@@ -75,14 +75,28 @@ class Keyframes:
     rotations: np.ndarray  # (k, 4)
 
 
+@dataclass(frozen=True)
+class Model:
+    """A glTF scene to place under nodes (a vehicle): its JSON and binary chunk, read with
+    read_glb, in the node's frame; credit: its licence and copyrights, for the .glb's
+    asset.copyright. One buffer (the binary chunk), as GLB files have."""
+
+    key: str
+    doc: dict
+    blob: bytes
+    credit: str = ""
+
+
 @dataclass
 class Node:
     """Primitives in world coordinates; with motion, in the node's own frame (z-up, x
-    forward) instead, placed by the keyframes."""
+    forward) instead, placed by the keyframes. model: a glTF scene hung under the node
+    (imported once per key, its meshes shared by every node that uses it)."""
 
     name: str
     primitives: list[Primitive] = field(default_factory=list)
     motion: Optional[Keyframes] = None
+    model: Optional[Model] = None
 
 
 def from_mesh(mesh: Union[Mesh, IndexedMesh], material: str, planar_uv: bool = False) -> Primitive:
@@ -184,6 +198,99 @@ def write_glb(path: Union[str, Path], nodes: list[Node], materials: list[Materia
     gl_meshes, gl_nodes = [], []
     channels: list[dict] = []
     anim_samplers: list[dict] = []
+    roots: list[int] = []
+    model_materials: list[dict] = []
+    imported: dict[str, dict] = {}  # model key -> its mesh index map and node templates
+    used_extensions: set[str] = set()
+    credits: list[str] = []
+
+    def import_model(model: Model) -> dict:
+        """The model's buffer views, accessors, images, samplers, textures, materials and
+        meshes appended once, re-indexed; returns its mesh map and scene roots."""
+        d = model.doc
+        if len(d.get("buffers", [])) > 1:
+            raise ValueError(f"model {model.key}: more than one buffer")
+        view_map = []
+        for v in d.get("bufferViews", []):
+            raw = model.blob[v.get("byteOffset", 0):v.get("byteOffset", 0) + v["byteLength"]]
+            new = add_bytes(raw)
+            views[new].update({k: v[k] for k in ("byteStride", "target") if k in v})
+            view_map.append(new)
+        acc_map = []
+        for a in d.get("accessors", []):
+            a = dict(a)
+            if "bufferView" in a:
+                a["bufferView"] = view_map[a["bufferView"]]
+            if "sparse" in a:
+                raise ValueError(f"model {model.key}: sparse accessors are not supported")
+            accessors.append(a)
+            acc_map.append(len(accessors) - 1)
+        image_map = []
+        for im in d.get("images", []):
+            im = dict(im)
+            if "bufferView" in im:
+                im["bufferView"] = view_map[im["bufferView"]]
+            images.append(im)
+            image_map.append(len(images) - 1)
+        sampler_map = []
+        for sm in d.get("samplers", []):
+            samplers.append(dict(sm))
+            sampler_map.append(len(samplers) - 1)
+        tex_map = []
+        for t in d.get("textures", []):
+            t = dict(t)
+            if "source" in t:
+                t["source"] = image_map[t["source"]]
+            if "sampler" in t:
+                t["sampler"] = sampler_map[t["sampler"]]
+            textures.append(t)
+            tex_map.append(len(textures) - 1)
+
+        def retexture(value):
+            """Texture indices in a material (textureInfo objects, also in extensions)."""
+            if isinstance(value, dict):
+                return {k: (tex_map[v] if k == "index" and isinstance(v, int) else retexture(v))
+                        for k, v in value.items()}
+            if isinstance(value, list):
+                return [retexture(v) for v in value]
+            return value
+
+        mat_map = []
+        for m in d.get("materials", []):
+            model_materials.append(retexture(m))
+            mat_map.append(len(materials) + len(model_materials) - 1)
+        mesh_map = []
+        for mesh in d.get("meshes", []):
+            prims = []
+            for p in mesh["primitives"]:
+                p = dict(p)
+                p["attributes"] = {k: acc_map[v] for k, v in p["attributes"].items()}
+                if "indices" in p:
+                    p["indices"] = acc_map[p["indices"]]
+                if "material" in p:
+                    p["material"] = mat_map[p["material"]]
+                if "targets" in p:
+                    p["targets"] = [{k: acc_map[v] for k, v in t.items()} for t in p["targets"]]
+                prims.append(p)
+            gl_meshes.append({**mesh, "primitives": prims})
+            mesh_map.append(len(gl_meshes) - 1)
+        used_extensions.update(d.get("extensionsUsed", []))
+        if model.credit:
+            credits.append(model.credit)
+        return {"meshes": mesh_map, "roots": d["scenes"][d.get("scene", 0)]["nodes"]}
+
+    def instance(model: Model, index: int) -> int:
+        """A copy of the model's node index (and its subtree) in gl_nodes; its new index."""
+        src = model.doc["nodes"][index]
+        out = {k: src[k] for k in ("name", "translation", "rotation", "scale", "matrix") if k in src}
+        if "mesh" in src:
+            out["mesh"] = imported[model.key]["meshes"][src["mesh"]]
+        gl_nodes.append(out)
+        k = len(gl_nodes) - 1
+        if src.get("children"):
+            out["children"] = [instance(model, c) for c in src["children"]]
+        return k
+
     for node in nodes:
         local = np.zeros(3) if node.motion is not None else origin  # moving nodes: own frame
         prims = []
@@ -203,10 +310,19 @@ def write_glb(path: Union[str, Path], nodes: list[Node], materials: list[Materia
             prims.append({"attributes": attrs, "indices": add(np.asarray(p.indices, np.uint32), "SCALAR",
                                                               ELEMENT_ARRAY_BUFFER),
                           "material": mat_index[p.material], "mode": 4})
-        if not prims:
+        if not prims and node.model is None:
             continue
-        gl_meshes.append({"name": node.name, "primitives": prims})
-        gl_node: dict = {"name": node.name, "mesh": len(gl_meshes) - 1}
+        gl_node: dict = {"name": node.name}
+        if prims:
+            gl_meshes.append({"name": node.name, "primitives": prims})
+            gl_node["mesh"] = len(gl_meshes) - 1
+        index = len(gl_nodes)
+        gl_nodes.append(gl_node)
+        roots.append(index)
+        if node.model is not None:
+            if node.model.key not in imported:
+                imported[node.model.key] = import_model(node.model)
+            gl_node["children"] = [instance(node.model, r) for r in imported[node.model.key]["roots"]]
         if node.motion is not None:
             m = node.motion
             moved = _y_up(np.asarray(m.positions, float) - origin).astype(np.float32)
@@ -217,8 +333,7 @@ def write_glb(path: Union[str, Path], nodes: list[Node], materials: list[Materia
             for channel, values, kind in (("translation", moved, "VEC3"), ("rotation", turned, "VEC4")):
                 anim_samplers.append({"input": times, "output": add(values, kind, 0), "interpolation": "LINEAR"})
                 channels.append({"sampler": len(anim_samplers) - 1,
-                                 "target": {"node": len(gl_nodes), "path": channel}})
-        gl_nodes.append(gl_node)
+                                 "target": {"node": index, "path": channel}})
 
     gl_materials = []
     for m in materials:
@@ -238,9 +353,10 @@ def write_glb(path: Union[str, Path], nodes: list[Node], materials: list[Materia
     doc: dict = {
         "asset": {"version": "2.0", "generator": "kadmos"},
         "scene": 0,
-        "scenes": [{"name": "kadmos", "nodes": list(range(len(gl_nodes))),
-                    "extras": {"kadmos_origin": [float(v) for v in origin]}}],
-        "nodes": gl_nodes, "meshes": gl_meshes, "materials": gl_materials,
+        "scenes": [{"name": "kadmos", "nodes": roots,
+                    "extras": {"kadmos_origin": [float(v) for v in origin],
+                               **({"kadmos_credits": credits} if credits else {})}}],
+        "nodes": gl_nodes, "meshes": gl_meshes, "materials": gl_materials + model_materials,
         "accessors": accessors, "bufferViews": views,
         "buffers": [{"byteLength": len(blob)}],
     }
@@ -248,8 +364,12 @@ def write_glb(path: Union[str, Path], nodes: list[Node], materials: list[Materia
         doc["images"], doc["textures"], doc["samplers"] = images, textures, samplers
     if channels:
         doc["animations"] = [{"name": "traffic", "channels": channels, "samplers": anim_samplers}]
+    if credits:
+        doc["asset"]["copyright"] = "Vehicle models: " + " | ".join(credits)
     if transform_used:
-        doc["extensionsUsed"] = ["KHR_texture_transform"]
+        used_extensions.add("KHR_texture_transform")
+    if used_extensions:
+        doc["extensionsUsed"] = sorted(used_extensions)
     while len(blob) % 4:
         blob.append(0)
     js = json.dumps(doc, separators=(",", ":")).encode()

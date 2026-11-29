@@ -19,8 +19,11 @@ signals or right of way.
 - **Keyframes.** ``rate`` per second, position on the lane centre (on the
   road surface), heading along the route and pitch with its slope; the
   animation loops in a player.
-- **Cars.** Low-poly boxes (body, cabin, wheels) in a few colours, about
-  4.4 m long, x forward, origin on the road under the car's middle.
+- **Cars.** openx-assets vehicle models (kadmos.scene.vehicles, downloaded by
+  scripts/fetch_vehicles.py), a seeded random one of ``vehicle_categories``
+  per car; without them low-poly boxes (body, cabin, wheels) in a few
+  colours, about 4.4 m long. Both in the car frame: x forward, origin on the
+  road under the car's middle.
 
 Deterministic for a seed. Nothing here reads the RoadGraph: the .xodr is the
 product, and the scene follows it.
@@ -36,15 +39,17 @@ import numpy as np
 from lxml import etree
 
 from kadmos.config import DEFAULTS, section
-from kadmos.scene.gltf import Keyframes, Material, Node, Primitive
+from kadmos.scene.gltf import Keyframes, Material, Model, Node, Primitive
 from kadmos.scene.roads import frame, lane_borders, samples
 from kadmos.scene.signals import Soup, box
+from kadmos.scene.vehicles import load_vehicles, pick
 from kadmos.validate.continuity import RoadEval
 
 log = logging.getLogger(__name__)
 
 _D = section(DEFAULTS, "traffic")
 LaneKey = tuple[str, int, int]  # road id, lane section index, lane id
+MODEL_SALT = 8  # seeds the vehicle model choice apart from the routes
 RGB = tuple[float, float, float]
 PAINTS: list[RGB] = [(0.85, 0.85, 0.85), (0.1, 0.1, 0.12), (0.65, 0.08, 0.06), (0.1, 0.25, 0.6),
                      (0.55, 0.57, 0.6), (0.9, 0.75, 0.2)]
@@ -63,6 +68,8 @@ class TrafficParams:
     default_speed: float = _D["default_speed"]  # on roads without a <speed> [m/s]
     rate: float = _D["rate"]  # keyframes per second [1/s]
     step: float = _D["step"]  # lane centres sampled this often [m]
+    vehicles: str = _D["vehicles"]  # vehicle model library (scripts/fetch_vehicles.py); none: low-poly cars
+    vehicle_categories: tuple[str, ...] = _D["vehicle_categories"]  # model categories to drive
     seed: int = field(default=DEFAULTS["seed"])
 
     def __post_init__(self) -> None:
@@ -291,6 +298,10 @@ def traffic_nodes(root: etree._Element, params: TrafficParams = TrafficParams(),
     starts = [key for key in sorted(g.lanes) if key[0] not in g.junction_roads and g.next[key]]
     placed: list[np.ndarray] = []
     nodes: list[Node] = []
+    # models on a stream of their own: the routes stay the same with or without them
+    models = pick(load_vehicles(params.vehicles), params.vehicle_categories, params.cars,
+                  np.random.default_rng([params.seed, MODEL_SALT]))
+    loaded: dict[str, Model] = {}
     for _ in range(params.cars * 50):
         if len(nodes) == params.cars or not starts:
             break
@@ -306,12 +317,19 @@ def traffic_nodes(root: etree._Element, params: TrafficParams = TrafficParams(),
         placed.append(at)
         r = route(g, key, offset, params, rng, cache)
         k = len(nodes)
-        nodes.append(Node(f"car_{k:03d}", car_primitives(f"car_paint_{k % len(PAINTS)}"),
-                          keyframes(r, params.duration, params.rate)))
+        motion = keyframes(r, params.duration, params.rate)
+        vehicle = models[k]
+        if vehicle is None:
+            nodes.append(Node(f"car_{k:03d}", car_primitives(f"car_paint_{k % len(PAINTS)}"), motion))
+        else:
+            if vehicle.name not in loaded:
+                loaded[vehicle.name] = vehicle.load()
+            nodes.append(Node(f"car_{k:03d}_{vehicle.name}", [], motion, loaded[vehicle.name]))
     if len(nodes) < params.cars:
         log.warning("traffic: room for %d of %d cars at %.0f m spacing", len(nodes), params.cars, params.spacing)
     used = {p.material for n in nodes for p in n.primitives}
     materials = [Material(name, c, rough, metal) for name, (c, rough, metal) in CAR_MATERIALS.items()
                  if name in used]
-    log.info("traffic: %d cars, %.0f s, %d lanes in the lane graph", len(nodes), params.duration, len(g.lanes))
+    log.info("traffic: %d cars (%s), %.0f s, %d lanes in the lane graph", len(nodes),
+             f"{len(loaded)} vehicle models" if loaded else "low-poly", params.duration, len(g.lanes))
     return nodes, materials

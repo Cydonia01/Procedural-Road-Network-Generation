@@ -4,6 +4,7 @@ import yaml
 import kadmos.config
 from kadmos.history import ENV_VAR
 from kadmos.scene.textures import TEXTURES_ENV
+from kadmos.scene.vehicles import VEHICLES_ENV
 
 # What `pipeline` adds by default (defaults.yaml `pipeline:`): off in tests, which ask
 # for it with --buildings, --ground, ... where they need it (the drive-check alone would
@@ -16,6 +17,7 @@ def _no_texture_library(monkeypatch):
     """The .glb's texture library (scripts/fetch_textures.py) may or may not be in a
     checkout: off, so every test sees plain colours (tests that need one build their own)."""
     monkeypatch.setenv(TEXTURES_ENV, "off")
+    monkeypatch.setenv(VEHICLES_ENV, "off")  # same for the vehicle models (scripts/fetch_vehicles.py)
 
 
 @pytest.fixture(autouse=True)

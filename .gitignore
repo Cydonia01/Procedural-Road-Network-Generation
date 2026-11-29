@@ -58,3 +58,6 @@ report/*
 !report/midterm-report.pdf
 # Textures for the .glb export (scripts/fetch_textures.py)
 assets/textures/
+
+# Vehicle models for the .glb traffic (scripts/fetch_vehicles.py)
+assets/vehicles/

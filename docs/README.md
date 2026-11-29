@@ -24,7 +24,7 @@ what you need.
 | Add ground and buildings to the 3D view | [3D scene](scene.md) |
 | Open a network in Blender (`.glb`) | [3D scene → Blender export](scene.md#blender-export-glb), [CLI reference → export-gltf](cli-reference.md#export-gltf) |
 | Texture the `.glb`, render it in Blender | [3D scene → Textures](scene.md#textures), [Scene script](scene.md#scene-script) |
-| Cars driving through the city in Blender | [3D scene → Cars](scene.md#cars) |
+| Cars driving through the city in Blender (openx-assets models) | [3D scene → Cars](scene.md#cars) |
 | Run in Docker, or open GUI windows from it | [Docker](docker.md) |
 | Add a generator, map or other component, or run tests | [Development](development.md) |
 | See example commands for every stage | [Example runs](../runs/README.md) |

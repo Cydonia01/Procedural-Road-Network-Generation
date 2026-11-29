@@ -20,6 +20,8 @@ This script adds what glTF has no place for:
   every 3D view, and those views in Material Preview (Solid shading shows no
   textures),
 - the render settings (engine, samples, size),
+- the vehicle models' credits (their licence asks for them) printed and kept
+  in a text block "Credits",
 - with cars in the .glb (``--cars``): the timeline over their animation
   (Space plays it, looping), and with --follow N a camera riding behind car N
   (the scene camera; Numpad 0 looks through it). The viewport camera stays
@@ -134,8 +136,8 @@ def main(argv: Optional[list[str]] = None) -> None:
         scene.frame_start, scene.frame_end = 1, int(math.ceil(max(ends)))
     if args.follow is not None:
         name = f"car_{args.follow:03d}"
-        car = scene.objects.get(name)
-        if car is None:
+        car = next((o for o in scene.objects if o.name == name or o.name.startswith(name + "_")), None)
+        if car is None:  # car_NNN, or car_NNN_<vehicle model>
             raise SystemExit(f"{args.glb}: no {name} (export with --cars)")
         follow = bpy.data.objects.new("follow camera", bpy.data.cameras.new("follow camera"))
         follow.parent = car
@@ -161,6 +163,11 @@ def main(argv: Optional[list[str]] = None) -> None:
     scene.render.resolution_x, scene.render.resolution_y = args.size
     print(f"kadmos scene: {len(meshes)} objects, {size:.0f} m wide, engine {scene.render.engine}, "
           f"origin {list(scene.get('kadmos_origin', []))}")
+    credits = list(scene.get("kadmos_credits", []))
+    if credits:  # the vehicle models' licence asks for them wherever the models are shown
+        text = bpy.data.texts.new("Credits")
+        text.write("Vehicle models (credit the authors when showing renders):\n" + "\n".join(credits) + "\n")
+        print("vehicle model credits (also in the text block 'Credits'):\n  " + "\n  ".join(credits))
 
     if args.blend:
         bpy.ops.wm.save_as_mainfile(filepath=args.blend)

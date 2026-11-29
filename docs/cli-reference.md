@@ -49,6 +49,7 @@ These go **before** the command, e.g. `python -m cli -v pipeline ...`:
 | `ESMINI_HOME` | esmini root containing `bin/` (fallback `./esmini`) |
 | `OPENDRIVE_XSD` | ASAM OpenDRIVE XSD for the schema check |
 | `KADMOS_HISTORY` | Root of the run folders (default `out`); `off` disables recording |
+| `KADMOS_VEHICLES` | Vehicle models for the `.glb` cars (default `traffic.vehicles`, `assets/vehicles`); `off` for low-poly cars ([cars](scene.md#cars)) |
 | `KADMOS_TEXTURES` | Texture library the `.glb` embeds (default `gltf.textures`, `assets/textures`); `off` for plain colours ([textures](scene.md#textures)) |
 
 ## Parameters and `--config`

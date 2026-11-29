@@ -211,8 +211,32 @@ and does not see other cars, signals or right of way.
   `traffic.spacing` (30 m) apart. Each drives at its road's `<speed>` for
   `traffic.duration` (120 s), keyed `traffic.rate` (10) times a second,
   heading and pitch along its lane. Routes are deterministic for `--seed`.
-- **Models.** Low-poly cars (body, cabin, wheels) in six colours. Each is
-  an object `car_NNN` with an animation.
+- **Models.** Real vehicles from
+  [openx-assets](https://github.com/vevalabs/openx-assets): 28 cars, 6 vans
+  and 3 trucks in their own materials. Download them once per checkout:
+
+  ```bash
+  python scripts/fetch_vehicles.py    # into assets/vehicles/ (git-ignored, 40 MB)
+  ```
+
+  The script downloads release `20261015` (`openx-assets-glb.zip`), checks
+  it against a pinned sha256, and writes `manifest.json` with each model's
+  name, category, length, licence and copyrights.
+  - Each car gets a seeded random model of `traffic.vehicle_categories`
+    (`car`, `van`). The routes don't depend on the models.
+  - The models are already in the car frame (x forward, origin on the
+    ground). Each one is imported into the `.glb` once, and its node tree
+    hangs under every car object that uses it (`car_NNN_<model>`).
+  - Without the models (`traffic.vehicles`; `$KADMOS_VEHICLES`, `off`), the
+    cars are low-poly boxes in six colours (`car_NNN`).
+- **Credits.** The models are `MPL-2.0 AND CC-BY-4.0`; most derive from
+  Sketchfab works under CC BY 4.0. **Credit their authors wherever you show
+  renders or videos.**
+  - The `.glb` carries the credits of the models it uses, in
+    `asset.copyright` and the scene extras (`kadmos_credits`).
+  - The scene script prints them and keeps them in a text block named
+    *Credits* in the `.blend`.
+  - The licence texts are in `assets/vehicles/LICENSES/`.
 
 In Blender:
 
