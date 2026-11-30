@@ -21,6 +21,11 @@ This script adds what glTF has no place for:
   itself and darkened or lightened in patches tens of metres wide (noise in
   world coordinates),
 - small waves on the water (a noise bump),
+- the trees as one object per kind: the importer makes every instance of the
+  .glb's trees_<kind> nodes (EXT_mesh_gpu_instancing) an object of its own,
+  thousands of them, which slows the viewport down; they are replaced by a
+  point cloud (position, turn, scale per tree) instancing the kind's mesh
+  with Geometry Nodes,
 - a camera looking at the whole network from the south-west, or from --camera
   (position and target in the .glb's coordinates [m]),
 - clip distances fitting a city several kilometres wide, in the camera and in
@@ -180,6 +185,54 @@ def add_waves(material) -> None:
     tree.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
 
 
+def instance_trees(scene) -> int:
+    """Replace the importer's objects of each trees_<kind> node (an empty with one child
+    object per tree, all sharing a mesh) by one point cloud instancing that mesh with
+    Geometry Nodes; returns how many tree objects went."""
+    import bpy
+
+    kinds: dict = {}
+    for obj in scene.objects:
+        parent = obj.parent
+        if obj.type == "MESH" and parent is not None and parent.type == "EMPTY" and parent.name.startswith("trees_"):
+            kinds.setdefault(parent, []).append(obj)
+    removed = 0
+    for parent, trees in kinds.items():
+        name = parent.name.split(".")[0]
+        model = bpy.data.objects.new(f"{name}_model", trees[0].data)  # the shape, hidden
+        scene.collection.objects.link(model)
+        model.hide_set(True)
+        model.hide_render = True
+        points = bpy.data.meshes.new(name)
+        points.from_pydata([tuple(t.matrix_world.translation) for t in trees], [], [])
+        for attr, values in (("rot", [tuple(t.matrix_world.to_euler()) for t in trees]),
+                             ("scl", [tuple(t.matrix_world.to_scale()) for t in trees])):
+            layer = points.attributes.new(attr, "FLOAT_VECTOR", "POINT")
+            layer.data.foreach_set("vector", [v for row in values for v in row])
+        cloud = bpy.data.objects.new(name, points)
+        scene.collection.objects.link(cloud)
+        group = bpy.data.node_groups.new(f"{name} instances", "GeometryNodeTree")
+        group.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+        group.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+        nodes, links = group.nodes, group.links
+        given, out = nodes.new("NodeGroupInput"), nodes.new("NodeGroupOutput")
+        info = nodes.new("GeometryNodeObjectInfo")
+        info.inputs["Object"].default_value = model
+        place = nodes.new("GeometryNodeInstanceOnPoints")
+        links.new(given.outputs[0], place.inputs["Points"])
+        links.new(info.outputs["Geometry"], place.inputs["Instance"])
+        for attr, socket in (("rot", "Rotation"), ("scl", "Scale")):
+            read = nodes.new("GeometryNodeInputNamedAttribute")
+            read.data_type = "FLOAT_VECTOR"
+            read.inputs["Name"].default_value = attr
+            links.new(read.outputs["Attribute"], place.inputs[socket])
+        links.new(place.outputs["Instances"], out.inputs[0])
+        cloud.modifiers.new("trees", "NODES").node_group = group
+        bpy.data.batch_remove([*trees, parent])
+        removed += len(trees)
+    return removed
+
+
 def main(argv: Optional[list[str]] = None) -> None:
     import bpy
     from mathutils import Vector
@@ -188,6 +241,7 @@ def main(argv: Optional[list[str]] = None) -> None:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=args.glb)
     scene = bpy.context.scene
+    trees = instance_trees(scene)
     meshes = [o for o in scene.objects if o.type == "MESH"]
     if not meshes:
         raise SystemExit(f"{args.glb}: no meshes")
@@ -283,7 +337,7 @@ def main(argv: Optional[list[str]] = None) -> None:
     scene.render.resolution_x, scene.render.resolution_y = args.size
     print(f"kadmos scene: {len(meshes)} objects, {size:.0f} m wide, engine {scene.render.engine}, "
           f"origin {list(scene.get('kadmos_origin', []))}, sky {hdri or 'Blender sky'}, "
-          f"tiling broken up in {len(varied)} materials")
+          f"tiling broken up in {len(varied)} materials, {trees} trees instanced")
     credits = list(scene.get("kadmos_credits", []))
     if credits:  # the vehicle models' licence asks for them wherever the models are shown
         text = bpy.data.texts.new("Credits")

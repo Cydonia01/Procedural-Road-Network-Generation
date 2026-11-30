@@ -9,6 +9,12 @@ paths inside junctions. Each block area is split into parcels
 (kadmos.scene.parcels) with one inset building each, as tall as the
 population under it.
 
+Buildings up to ``pitched_max_height`` get a hip roof of ``roof_pitch`` on
+top of their walls (hip_roof): its ridge runs along the long axis of the
+footprint's oriented bounding box, every footprint corner slopes up to the
+ridge. Footprints a hip roof does not fit (holes, concave, far from a
+rectangle) keep a flat roof, as do taller buildings.
+
 Given an elevation map, a building stands on the ground: its base is
 FOUNDATION below the lowest ground under it, and its height is added to the
 highest. Given a terrain map, footprints touching water are dropped.
@@ -29,6 +35,7 @@ from pathlib import Path
 from typing import Iterator, Optional, Union
 
 import numpy as np
+from shapely import minimum_rotated_rectangle
 from shapely.geometry import LineString, MultiPolygon, Polygon
 from shapely.geometry.polygon import orient
 from shapely.ops import polygonize, substring, triangulate, unary_union
@@ -64,6 +71,8 @@ class BuildingParams:
     max_height: float = _D["max_height"]  # [m]
     min_area: float = _D["min_area"]  # smaller footprints are dropped [m^2]
     color: tuple[float, float, float] = _D["color"]
+    pitched_max_height: float = _D["pitched_max_height"]  # buildings up to this get a hip roof (0: none) [m]
+    roof_pitch: float = _D["roof_pitch"]  # slope of the hip roofs [deg]
     # Parcels: one building per parcel.
     frontage: tuple[float, float] = _D["frontage"]  # parcel width along the street, min and max [m]
     depth: tuple[float, float] = _D["depth"]  # parcel depth, min and max [m]
@@ -78,6 +87,8 @@ class BuildingParams:
         if not 0 < self.frontage[0] <= self.frontage[1] or not 0 < self.depth[0] <= self.depth[1] \
                 or self.inset < 0 or self.height_density < 0:
             raise ValueError("need 0 < frontage and depth (min <= max), inset >= 0, height_density >= 0")
+        if self.pitched_max_height < 0 or not 0 < self.roof_pitch < 80:
+            raise ValueError("need pitched_max_height >= 0 and 0 < roof_pitch < 80")
         if self.setback < 0 or self.corner_radius < 0 or self.min_area < 0:
             raise ValueError("setback, corner_radius and min_area must be non-negative")
 
@@ -215,6 +226,58 @@ def roof_triangles(poly: Polygon) -> list[tuple[tuple[float, float], ...]]:
     ]
 
 
+HIP_MIN_CONVEX = 0.97  # a hip roof needs a footprint at least this share of its convex hull
+HIP_MIN_RECT = 0.75  # ... and of its oriented bounding box
+
+
+def hip_roof(poly: Polygon, top: float, pitch: float) -> Optional[list[tuple[Vec3, Vec3, Vec3]]]:
+    """A hip roof on the footprint, its eaves at top [m], sloping at pitch [deg]: the ridge
+    along the long axis of the oriented bounding box, (long - short side) long, at half the
+    short side times tan(pitch) above the eaves; each footprint corner joins the ridge at
+    its nearest point. Triangles counter-clockwise from above; None if the footprint has
+    holes, is concave or far from a rectangle, or a face would turn over."""
+    if poly.interiors or poly.area < HIP_MIN_CONVEX * poly.convex_hull.area:
+        return None
+    rect = minimum_rotated_rectangle(poly)
+    if poly.area < HIP_MIN_RECT * rect.area:
+        return None
+    corners = np.array(rect.exterior.coords)[:4]
+    e1, e2 = corners[1] - corners[0], corners[2] - corners[1]
+    long_edge, short_edge = (e1, e2) if np.hypot(*e1) >= np.hypot(*e2) else (e2, e1)
+    length, width = float(np.hypot(*long_edge)), float(np.hypot(*short_edge))
+    u = long_edge / length
+    centre = corners.mean(axis=0)
+    rise = width / 2 * float(np.tan(np.radians(pitch)))
+    half = (length - width) / 2
+    ring = np.array(orient(poly, 1.0).exterior.coords)[:-1]
+    ridge = centre + np.clip((ring - centre) @ u, -half, half)[:, None] * u
+    tris: list[tuple[Vec3, Vec3, Vec3]] = []
+    n = len(ring)
+    for i in range(n):
+        j = (i + 1) % n
+        a, b = (*ring[i], top), (*ring[j], top)
+        ri, rj = (*ridge[i], top + rise), (*ridge[j], top + rise)
+        if np.hypot(*(ridge[i] - ridge[j])) < 1e-6:
+            tris.append((a, b, ri))
+        else:
+            tris += [(a, b, rj), (a, rj, ri)]
+    out = []
+    for tri in tris:
+        p = np.array(tri, float)
+        nz = (p[1, 0] - p[0, 0]) * (p[2, 1] - p[0, 1]) - (p[1, 1] - p[0, 1]) * (p[2, 0] - p[0, 0])
+        if nz < -1e-9:
+            return None
+        if nz > 1e-9:  # degenerate slivers left out
+            out.append(tuple(tuple(map(float, q)) for q in tri))
+    return out  # type: ignore[return-value]
+
+
+def _normal(tri: tuple[Vec3, Vec3, Vec3]) -> Vec3:
+    a, b, c = (np.array(q, float) for q in tri)
+    n = np.cross(b - a, c - a)
+    return tuple(map(float, n / np.linalg.norm(n)))  # type: ignore[return-value]
+
+
 # --- mesh + export -------------------------------------------------------------------------
 
 Vec3 = tuple[float, float, float]
@@ -249,9 +312,14 @@ def building_mesh(
             ground = elevation.sample(xs, ys)
             base, top = float(ground.min()) - FOUNDATION, float(ground.max()) + float(h)
         count += 1
-        for tri in roof_triangles(poly):
-            tris.append(tuple((x, y, top) for x, y in tri))  # type: ignore[arg-type]
-            normals.append((0.0, 0.0, 1.0))
+        hip = hip_roof(poly, top, params.roof_pitch) if h <= params.pitched_max_height else None
+        if hip is not None:
+            tris += hip
+            normals += [_normal(t) for t in hip]
+        else:
+            for tri in roof_triangles(poly):
+                tris.append(tuple((x, y, top) for x, y in tri))  # type: ignore[arg-type]
+                normals.append((0.0, 0.0, 1.0))
         # Walls: exterior CCW and holes CW, so (dy, -dx) always points out of the solid.
         for ring in [poly.exterior, *poly.interiors]:
             pts = list(ring.coords)

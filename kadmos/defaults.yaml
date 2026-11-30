@@ -395,6 +395,8 @@ buildings:
   inset: 1.5                # building inset from its parcel's edges (front and side setbacks) [m]
   height_density: 10000.0   # buildings reach max_height from this density [people/km^2]; 0 = random heights
   color: [0.78, 0.76, 0.72]
+  pitched_max_height: 20.0  # buildings up to this height get a hip roof (0: all flat) [m]
+  roof_pitch: 30.0          # slope of the hip roofs [deg]
   y_up: true                # .obj only: y-up instead of OpenDRIVE's z-up
 
 esmini:

@@ -13,7 +13,7 @@ import pytest
 
 from kadmos.config import DEFAULTS, section
 from kadmos.opendrive.furniture import LIGHT_TYPE
-from kadmos.scene.export import FACADE_BANDS
+from kadmos.scene.export import FACADE_BANDS, ROOF_TILES
 from kadmos.scene.signals import SIGNS
 from kadmos.scene.textures import load_library
 from kadmos.scene.trees import FOREST_FLOOR
@@ -43,7 +43,7 @@ def _zip(asset: str, res: str, maps=("Color", "NormalGL", "Roughness", "AmbientO
 def test_materials_are_ones_the_export_writes():
     lanes = {f"lane_{k}" for k in section(DEFAULTS, "gltf", "lane_colors")}
     walls = {name for _, names in FACADE_BANDS for name in names}
-    scene = {"concrete", "ground_land", "ground_vegetation", FOREST_FLOOR, "building_roof"} | walls
+    scene = {"concrete", "ground_land", "ground_vegetation", FOREST_FLOOR, "building_roof", *ROOF_TILES} | walls
     assert walls <= set(fetch.MATERIALS)  # every facade the export picks has a texture
     assert set(fetch.MATERIALS) <= lanes | scene
     assert set(fetch.MATERIALS.values()) <= set(fetch.TEXTURES)
@@ -81,7 +81,7 @@ def test_fetch_writes_a_manifest_the_export_reads(tmp_path, monkeypatch):
     assert json.loads((tmp_path / "manifest.json").read_text()) == out
     assert out["sky"]["file"] == "sky/sky.hdr" and (tmp_path / "sky" / "sky.hdr").read_bytes() == b"#?RADIANCE fake"
     lib = load_library(tmp_path)
-    assert lib.materials["lane_driving"].tile == (4.0, 4.0) and "sign_DE_205" in lib.signs  # worn asphalt
+    assert lib.materials["lane_driving"].tile == (2.5, 2.5) and "sign_DE_205" in lib.signs
     n = len(asked)
     fetch.fetch(tmp_path, get=get, pause=0)  # kept: only the missing sign is asked for again
     assert len(asked) == n + 1

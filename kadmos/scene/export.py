@@ -5,7 +5,8 @@ Nodes: "roads" (one primitive per lane material, plus the junction fills in
 lane_driving), "marks" (kadmos.scene.marks), "signals" (signs and lights,
 kadmos.scene.signals), "ground" (ground_land, ground_vegetation,
 ground_forest, water), "structures" (concrete), "buildings"
-(building_wall_<facade>, building_roof), trees_<kind> (kadmos.scene.trees).
+(building_wall_<facade>, building_roof, building_roof_<tiles>), trees_<kind>
+(kadmos.scene.trees).
 
 Each building's walls get a facade by its height (FACADE_BANDS: brick and
 office blocks low, office and grey mid-rise, grey and glass towers high),
@@ -58,6 +59,9 @@ FACADE_BANDS: list[tuple[float, tuple[str, ...]]] = [
     (40.0, ("building_wall_brick", "building_wall_office", "building_wall_grey")),
     (float("inf"), ("building_wall_grey", "building_wall_glass", "building_wall_curtain")),
 ]
+ROOF_TILES = ("building_roof_red", "building_roof_dark")  # pitched roofs: clay tiles
+ROOF_COLORS: dict[str, RGB] = {"building_roof_red": (0.62, 0.3, 0.2), "building_roof_dark": (0.25, 0.25, 0.27)}
+FLAT = 0.995  # faces with a normal this close to vertical are flat: (x, y) UVs, gravel roofs
 FACADE_TINTS: dict[str, RGB] = {  # untextured walls: the buildings' colour times this
     "building_wall_brick": (0.95, 0.78, 0.68), "building_wall_office": (1.0, 1.0, 1.0),
     "building_wall_grey": (0.75, 0.77, 0.8), "building_wall_glass": (0.6, 0.7, 0.8),
@@ -95,18 +99,26 @@ def _soup(material: str, tris: np.ndarray, normals: np.ndarray, uvs: np.ndarray)
 
 
 def box_uvs(tris: np.ndarray, normals: np.ndarray) -> np.ndarray:
-    """UVs (m, 3, 2) in metres: (x, y) on faces facing up or down; on the others the
-    distance along the face's horizontal direction and the height above the triangle's
-    lowest corner (a wall's base), negative (glTF's v runs down the image), so a facade
-    texture stands upright and starts at the ground."""
-    up = np.abs(normals[:, 2]) > 0.5
+    """UVs (m, 3, 2) in metres: (x, y) on flat faces facing up or down; on the others the
+    distance along the face's horizontal direction and the distance up the face from the
+    triangle's lowest corner (a wall's base, a roof's eaves), negative (glTF's v runs down
+    the image), so a facade texture stands upright and starts at the ground, and roof tiles
+    run along the eaves."""
+    up = np.abs(normals[:, 2]) > FLAT
     across = np.column_stack([-normals[:, 1], normals[:, 0]])
     norm = np.linalg.norm(across, axis=1, keepdims=True)
     across = np.where(norm > 1e-9, across / np.maximum(norm, 1e-9), [1.0, 0.0])
     u_side = np.einsum("mkj,mj->mk", tris[:, :, :2], across)
-    v_side = -(tris[:, :, 2] - tris[:, :, 2].min(axis=1, keepdims=True))
+    slope = np.sqrt(np.clip(1 - normals[:, 2] ** 2, 1e-9, 1.0))[:, None]  # sine of the face's tilt
+    v_side = -(tris[:, :, 2] - tris[:, :, 2].min(axis=1, keepdims=True)) / slope
     side = np.stack([u_side, v_side], axis=2)
     return np.where(up[:, None, None], tris[:, :, :2], side)
+
+
+def _pick(names: tuple[str, ...], key: np.ndarray) -> np.ndarray:
+    """One of names per value of key [m] (a hash of it to the centimetre)."""
+    h = (np.round(key * 100).astype(np.int64) * 2654435761) % (1 << 32)
+    return np.array(names, dtype=object)[(h >> 7) % len(names)]
 
 
 def facade(height: np.ndarray, top: np.ndarray) -> np.ndarray:
@@ -115,20 +127,22 @@ def facade(height: np.ndarray, top: np.ndarray) -> np.ndarray:
     share."""
     out = np.empty(len(height), dtype=object)
     band = np.searchsorted([b for b, _ in FACADE_BANDS[:-1]], height, side="right")
-    key = (np.round(top * 100).astype(np.int64) * 2654435761) % (1 << 32)
     for k, (_, names) in enumerate(FACADE_BANDS):
         mask = band == k
-        out[mask] = np.array(names, dtype=object)[(key[mask] >> 7) % len(names)]
+        out[mask] = _pick(names, top[mask])
     return out
 
 
 def building_parts(mesh: Mesh) -> list[Primitive]:
-    """Walls (building_wall_<facade>, by facade()) and roofs (building_roof) with box UVs."""
+    """Walls (building_wall_<facade>, by facade()), flat roofs (building_roof) and pitched
+    roofs (one of ROOF_TILES per building, by its ridge height) with box UVs."""
     tris, normals = np.asarray(mesh.tris, float).reshape(-1, 3, 3), np.asarray(mesh.normals, float).reshape(-1, 3)
     uvs = box_uvs(tris, normals)
     roof = normals[:, 2] > 0.5
+    flat = normals[:, 2] > FLAT
     z = tris[:, :, 2]
-    wall = np.where(roof, "building_roof", facade(z.max(axis=1) - z.min(axis=1), z.max(axis=1)))
+    wall = np.where(roof, np.where(flat, "building_roof", _pick(ROOF_TILES, z.max(axis=1))),
+                    facade(z.max(axis=1) - z.min(axis=1), z.max(axis=1)))
     return [_soup(name, tris[wall == name], normals[wall == name], uvs[wall == name])
             for name in sorted(set(wall))]
 
@@ -193,6 +207,7 @@ def scene_nodes(xodr: Union[str, Path, etree._Element, None], meshes: list[Union
         elif mesh.name == "buildings" and isinstance(mesh, Mesh):
             prims, node = building_parts(mesh), "buildings"
             colors["building_roof"] = tuple(mesh.colors)
+            colors.update(ROOF_COLORS)
             colors.update({name: tuple(float(c) * t for c, t in zip(mesh.colors, tint))
                            for name, tint in FACADE_TINTS.items()})
         elif mesh.name == "structures" and isinstance(mesh, Mesh):

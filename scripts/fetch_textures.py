@@ -6,7 +6,7 @@ Three free sources, nothing else needed (Python standard library only):
 
 - **ambientCG** (ambientcg.com, CC0): surface textures for the scene's
   materials (asphalt, worn asphalt, concrete, paving stones, grass, ground,
-  forest floor, five facades, roof gravel); per texture its colour, OpenGL
+  forest floor, five facades, roof gravel, two roof tiles); per texture its colour, OpenGL
   normal and roughness maps from the ``<ID>_<res>-JPG.zip`` download, and its
   real size [m] for tiling.
 - **Poly Haven** (polyhaven.com, CC0): the sky, an HDR panorama of a partly
@@ -64,14 +64,17 @@ TEXTURES: dict[str, tuple[str, tuple[float, float]]] = {
     "facade_glass": ("Facade006", (28.0, 28.0)),  # size not published: 8 floors of 3.5 m
     "facade_curtain": ("Facade001", (30.0, 30.0)),  # size not published: 10 panel rows of 3 m
     "gravel": ("Gravel023", (1.5, 1.5)),
+    "tiles_red": ("RoofingTiles012A", (2.9, 2.9)),
+    "tiles_dark": ("RoofingTiles013A", (2.9, 2.9)),
 }
 # .glb material -> texture name
 MATERIALS: dict[str, str] = {
-    "lane_driving": "asphalt_worn", "lane_shoulder": "asphalt", "lane_other": "asphalt",
+    "lane_driving": "asphalt", "lane_shoulder": "asphalt", "lane_other": "asphalt",  # asphalt_worn: off, kept
     "lane_border": "concrete", "lane_sidewalk": "paving", "lane_median": "grass",
     "concrete": "concrete", "ground_land": "ground", "ground_vegetation": "grass", "ground_forest": "forest",
     "building_wall_office": "facade", "building_wall_brick": "facade_brick", "building_wall_grey": "facade_grey",
     "building_wall_glass": "facade_glass", "building_wall_curtain": "facade_curtain", "building_roof": "gravel",
+    "building_roof_red": "tiles_red", "building_roof_dark": "tiles_dark",
 }
 # ambientCG map name in the zip -> our file name
 MAPS = {"Color": "color.jpg", "NormalGL": "normal.jpg", "Roughness": "roughness.jpg"}

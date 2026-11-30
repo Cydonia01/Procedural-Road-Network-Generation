@@ -116,8 +116,15 @@ is open.
    `max_height` at `height_density` (10 000 people/km²), with a seeded
    log-normal spread; otherwise random. `parcels: false` gives the older
    one building per block area, at a random height.
-7. **Extruded.** The roof is triangulated by ear clipping (Delaunay for
-   holes), and the walls get outward normals.
+7. **Extruded.** The walls get outward normals. Buildings up to
+   `pitched_max_height` (20 m; 0 for none) get a **hip roof** of
+   `roof_pitch` (30°) on top of the walls. Its ridge runs along the long
+   axis of the footprint's oriented bounding box, (long − short side) long,
+   at half the short side × tan(pitch) above the eaves; each footprint
+   corner slopes up to its nearest ridge point, so a square gets a pyramid.
+   Footprints it does not fit (holes, concave, under 75 % of their bounding
+   box) and taller buildings keep a flat roof, triangulated by ear clipping
+   (Delaunay for holes).
 8. **With maps,** a building stands on the ground. Its base is 1 m below the
    lowest ground under it, and its height counts from the highest. Footprints
    touching water are dropped.
@@ -157,18 +164,21 @@ licence in `assets/textures/manifest.json`:
 
   | Material | Texture |
   |---|---|
-  | `lane_driving` (and junctions) | worn asphalt, lightly cracked (Asphalt026C) |
-  | `lane_shoulder`, `lane_other` | asphalt (Asphalt033) |
+  | `lane_driving` (and junctions), `lane_shoulder`, `lane_other` | asphalt (Asphalt033) |
   | `lane_sidewalk` | interlocking paving stones (PavingStones099) |
   | `lane_border`, `concrete` | concrete (Concrete049) |
   | `lane_median`, `ground_vegetation` | grass (Grass004) |
   | `ground_land` | ground (Ground037) |
   | `ground_forest` | forest floor (Ground106) |
   | `building_wall_<facade>` | five facades: `office` (Facade018A), `brick` (Facade020A), `grey` (Facade019A), `glass` (Facade006), `curtain` (Facade001) |
-  | `building_roof` | roof gravel (Gravel023) |
+  | `building_roof` (flat) | roof gravel (Gravel023) |
+  | `building_roof_red`, `building_roof_dark` (pitched) | clay roof tiles (RoofingTiles012A, RoofingTiles013A) |
 
-  Facade006, Facade001 and Asphalt026C have no published size; their tiles
-  are estimated (3.5 m floors, 3 m panels, the size of the cracks).
+  A worn, lightly cracked asphalt (Asphalt026C, `asphalt_worn`) is
+  downloaded too but used by no material; set it for `lane_driving` in the
+  script's `MATERIALS` to try it. Facade006, Facade001 and Asphalt026C
+  have no published size; their tiles are estimated (3.5 m floors, 3 m
+  panels, the size of the cracks).
 - **German sign images** from Wikimedia Commons (public domain as official
   works): one PNG per sign type the builder writes, and every speed limit
   from 10 to 130 km/h.
@@ -214,6 +224,12 @@ The script imports the `.glb` and adds what glTF has no place for:
   coordinates, so it does not repeat. glTF cannot store this, so only the
   scene script adds it;
 - small waves on the water: a noise bump on its normal;
+- the trees as one object per kind. Blender's importer makes every tree of
+  the `.glb` an object of its own, and tens of thousands of objects make
+  the viewport slow. The script replaces each kind's objects by one point
+  cloud (position, turn and scale per tree) that instances the kind's mesh
+  with Geometry Nodes (`trees_<kind>`; the mesh itself, hidden, is
+  `trees_<kind>_model`). The hill town drops from 17 485 objects to 882;
 - a camera, looking at the whole network from the south-west, or from
   `--camera` (position and target in the `.glb`'s coordinates [m]);
 - clip distances that fit the city, and every 3D view in Material Preview
@@ -323,10 +339,11 @@ default; `enabled: false` turns them off).
   trees. Materials: `tree_bark`, `tree_leaves`, `tree_leaves_dark` and
   `tree_needles`, plain colours.
 - **In the file.** One node per kind (`trees_<kind>`) holds all its trees,
-  with `EXT_mesh_gpu_instancing`. Blender makes each tree an object that
-  shares its kind's mesh. On hill_town (seed 1) that is 16 611 trees on
-  73 ha of forest and the parks; Blender imports and renders the city in
-  about 15 s.
+  with `EXT_mesh_gpu_instancing`. Blender's importer makes each tree an
+  object sharing its kind's mesh; the [scene script](#scene-script) turns
+  them into one Geometry Nodes object per kind. On hill_town (seed 1) that
+  is 16 611 trees on 73 ha of forest and the parks; Blender imports and
+  renders the city in about 15 s.
 
 ### What the .glb holds
 
@@ -379,7 +396,9 @@ default; `enabled: false` turns them off).
     smooth, reflecting blue), with UVs (x, y).
   - Untextured land and vegetation keep the terrain colours as vertex
     colours.
-  - Buildings are split into walls and `building_roof`. Each building's
+  - Buildings are split into walls and roofs: flat roofs are
+    `building_roof`, pitched ones `building_roof_red` or
+    `building_roof_dark`, one per building by its ridge height. Each building's
     walls get one facade, by its height: up to 20 m `brick` or `office`, up
     to 40 m also `grey`, higher `grey`, `glass` or `curtain`
     (`building_wall_<facade>`). The choice hashes the roof height, which
@@ -396,7 +415,8 @@ default; `enabled: false` turns them off).
     `light_housing` and `light_red` / `_amber` / `_green` for the signals.
   - `ground_land`, `ground_vegetation`, `ground_forest`, `water`,
     `concrete`, `building_wall_<facade>` and `building_roof` for the
-    scene, and `tree_*` for the trees.
+    scene (`building_roof_red` / `_dark` on pitched roofs), and `tree_*`
+    for the trees.
 
   Colours are given as displayed (sRGB) and written linear, as glTF
   requires. UVs follow glTF, where v runs down the image.
