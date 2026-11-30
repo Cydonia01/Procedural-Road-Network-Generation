@@ -25,7 +25,8 @@ This script adds what glTF has no place for:
   (position and target in the .glb's coordinates [m]),
 - clip distances fitting a city several kilometres wide, in the camera and in
   every 3D view, and those views in Material Preview (Solid shading shows no
-  textures),
+  textures) without relationship lines (each instanced tree is a child of
+  its kind's empty) and with nothing selected,
 - the render settings (engine, samples, size),
 - the vehicle models' credits (their licence asks for them) printed and kept
   in a text block "Credits",
@@ -243,6 +244,8 @@ def main(argv: Optional[list[str]] = None) -> None:
                 if space.type == "VIEW_3D":
                     space.clip_start, space.clip_end = 0.1, 4 * size
                     space.shading.type = "MATERIAL"  # textures and colours; Solid shows grey clay
+                    # instanced trees are children of one empty per kind: no dashed line to it from each
+                    space.overlay.show_relationship_lines = False
 
     # the cars' animation: the timeline covers it, looping when played (Space)
     scene.render.fps = args.fps
@@ -263,6 +266,8 @@ def main(argv: Optional[list[str]] = None) -> None:
         scene.collection.objects.link(follow)
         scene.camera = follow
     scene.frame_set(args.frame)
+    for obj in scene.objects:  # the importer leaves everything selected (orange outlines)
+        obj.select_set(False)
 
     # render settings
     for engine in ENGINES[args.engine]:  # render engines register at run time: try their names

@@ -218,8 +218,15 @@ The script imports the `.glb` and adds what glTF has no place for:
   `--camera` (position and target in the `.glb`'s coordinates [m]);
 - clip distances that fit the city, and every 3D view in Material Preview
   (Blender's default Solid shading shows grey clay, without textures or
-  colours);
+  colours), without relationship lines (each tree is a child of its kind's
+  empty, which would draw a dashed line from every tree) and with nothing
+  selected;
 - render settings.
+
+For a clean view in the UI, turn off the viewport overlays (grid, axes,
+outlines, origins): the *Show Overlays* button in the 3D view's header (two
+overlapping circles) or Shift+Alt+Z. *Show Gizmos* next to it hides the
+navigation gizmo. Ctrl+Alt+Space makes the 3D view fill the window.
 
 It then saves a `.blend` and/or renders one image. Cycles renders without a
 GPU; EEVEE needs one.
