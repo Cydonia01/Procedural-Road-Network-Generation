@@ -116,8 +116,15 @@ is open.
    `max_height` at `height_density` (10 000 people/km²), with a seeded
    log-normal spread; otherwise random. `parcels: false` gives the older
    one building per block area, at a random height.
-7. **Extruded.** The roof is triangulated by ear clipping (Delaunay for
-   holes), and the walls get outward normals.
+7. **Extruded.** The walls get outward normals. Buildings up to
+   `pitched_max_height` (20 m; 0 for none) get a **hip roof** of
+   `roof_pitch` (30°) on top of the walls. Its ridge runs along the long
+   axis of the footprint's oriented bounding box, (long − short side) long,
+   at half the short side × tan(pitch) above the eaves; each footprint
+   corner slopes up to its nearest ridge point, so a square gets a pyramid.
+   Footprints it does not fit (holes, concave, under 75 % of their bounding
+   box) and taller buildings keep a flat roof, triangulated by ear clipping
+   (Delaunay for holes).
 8. **With maps,** a building stands on the ground. Its base is 1 m below the
    lowest ground under it, and its height counts from the highest. Footprints
    touching water are dropped.
@@ -143,19 +150,42 @@ Without textures every material is a plain colour. To get real surfaces,
 download the texture library once per checkout:
 
 ```bash
-python scripts/fetch_textures.py            # into assets/textures/ (git-ignored, about 30 MB)
+python scripts/fetch_textures.py            # into assets/textures/ (git-ignored, about 190 MB at 2K)
 ```
 
 The script needs only Python's standard library, so it runs on the host
-too. It downloads two kinds of files, and records each one's source and
+too. It downloads three kinds of files, and records each one's source and
 licence in `assets/textures/manifest.json`:
 
-- **Surfaces** from [ambientCG](https://ambientcg.com) (CC0): asphalt,
-  concrete, paving, grass, ground, a facade and roof gravel. Each comes with
-  its colour, OpenGL normal and roughness maps, and its real size.
+- **Surfaces** from [ambientCG](https://ambientcg.com) (CC0), at 2K by
+  default (`--resolution 1K` or `4K`; `--force` replaces what is there).
+  Each comes with its colour, OpenGL normal and roughness maps, and its real
+  size:
+
+  | Material | Texture |
+  |---|---|
+  | `lane_driving` (and junctions), `lane_shoulder`, `lane_other` | asphalt (Asphalt033) |
+  | `lane_sidewalk` | interlocking paving stones (PavingStones099) |
+  | `lane_border`, `concrete` | concrete (Concrete049) |
+  | `lane_median`, `ground_vegetation` | grass (Grass004) |
+  | `ground_land` | ground (Ground037) |
+  | `ground_forest` | forest floor (Ground106) |
+  | `building_wall_<facade>` | five facades: `office` (Facade018A), `brick` (Facade020A), `grey` (Facade019A), `glass` (Facade006), `curtain` (Facade001) |
+  | `building_roof` (flat) | roof gravel (Gravel023) |
+  | `building_roof_red`, `building_roof_dark` (pitched) | clay roof tiles (RoofingTiles012A, RoofingTiles013A) |
+
+  A worn, lightly cracked asphalt (Asphalt026C, `asphalt_worn`) is
+  downloaded too but used by no material; set it for `lane_driving` in the
+  script's `MATERIALS` to try it. Facade006, Facade001 and Asphalt026C
+  have no published size; their tiles are estimated (3.5 m floors, 3 m
+  panels, the size of the cracks).
 - **German sign images** from Wikimedia Commons (public domain as official
   works): one PNG per sign type the builder writes, and every speed limit
   from 10 to 130 km/h.
+- **The sky** from [Poly Haven](https://polyhaven.com) (CC0): an HDR
+  panorama of a partly cloudy midday sky without ground (Kloofendal 48d
+  Partly Cloudy, Pure Sky; 5 MB at 2K). glTF has no place for it: the
+  [scene script](#scene-script) lights the scene with it.
 
 From then on every `.glb` embeds the images of the materials the manifest
 names (`gltf.textures`; `$KADMOS_TEXTURES` overrides it, `off` for plain
@@ -166,15 +196,15 @@ colours):
 - A sign with an image gets one face over its whole plate showing it,
   with transparent texels cut out.
 
-Any glTF viewer then shows the textured scene. Each `.glb` grows by about
-26 MB of images.
+Any glTF viewer then shows the textured scene. A whole city's `.glb` holds
+about 160 MB of images at 2K (about 40 MB at 1K).
 
 ### Scene script
 
 ```bash
 blender -b --python scripts/blender_scene.py -- NET.glb --blend NET.blend [--render NET.png]
         [--engine eevee|cycles] [--samples N] [--size W H] [--camera=X,Y,Z,TX,TY,TZ]
-        [--follow N] [--frame F] [--fps 24]
+        [--follow N] [--frame F] [--fps 24] [--textures DIR]
 ```
 
 Use `flatpak run org.blender.Blender` for `blender` with the Flatpak, and
@@ -183,13 +213,36 @@ give absolute paths, because the sandbox does not see `/tmp`. Leave out
 
 The script imports the `.glb` and adds what glTF has no place for:
 
-- a sun and a sky;
+- the sky: the HDR panorama of the texture library (`--textures`, default
+  the repository's `assets/textures`). It lights the scene, sun and
+  shadows included. Without it, Blender's procedural sky and a sun;
+- variation against tiling: from the air, a texture repeating every 1–2 m
+  shows as a regular pattern. On the ground, lane, concrete and roof
+  materials, each image is mixed with a second copy of itself, 2.7 times
+  larger and turned, in noise patches about 45 m across, and lightened or
+  darkened (±12 %) in patches about 18 m across. The noise runs in world
+  coordinates, so it does not repeat. glTF cannot store this, so only the
+  scene script adds it;
+- small waves on the water: a noise bump on its normal;
+- the trees as one object per kind. Blender's importer makes every tree of
+  the `.glb` an object of its own, and tens of thousands of objects make
+  the viewport slow. The script replaces each kind's objects by one point
+  cloud (position, turn and scale per tree) that instances the kind's mesh
+  with Geometry Nodes (`trees_<kind>`; the mesh itself, hidden, is
+  `trees_<kind>_model`). The hill town drops from 17 485 objects to 882;
 - a camera, looking at the whole network from the south-west, or from
   `--camera` (position and target in the `.glb`'s coordinates [m]);
 - clip distances that fit the city, and every 3D view in Material Preview
   (Blender's default Solid shading shows grey clay, without textures or
-  colours);
+  colours), without relationship lines (each tree is a child of its kind's
+  empty, which would draw a dashed line from every tree) and with nothing
+  selected;
 - render settings.
+
+For a clean view in the UI, turn off the viewport overlays (grid, axes,
+outlines, origins): the *Show Overlays* button in the 3D view's header (two
+overlapping circles) or Shift+Alt+Z. *Show Gizmos* next to it hides the
+navigation gizmo. Ctrl+Alt+Space makes the 3D view fill the window.
 
 It then saves a `.blend` and/or renders one image. Cycles renders without a
 GPU; EEVEE needs one.
@@ -265,6 +318,33 @@ python -m cli pipeline lsystem --preset hill_town --maps --gltf --cars 20 -o hil
 flatpak run org.blender.Blender --python $PWD/scripts/blender_scene.py -- $PWD/out/<hash>/hills.glb --follow 0
 ```
 
+### Trees
+
+With the ground (`--maps`), trees stand on its vegetation: the terrain
+map's parks and forest (`trees.py`, parameters under `trees:`, on by
+default; `enabled: false` turns them off).
+
+- **Forest and park.** Neighbouring vegetation triangles of the ground form
+  patches. A patch of at least `trees.forest_area` (2 ha) is forest: from
+  `trees.forest_edge` (10 m) inside its border it gets trees every
+  `trees.forest_spacing` (7 m) and the forest floor (`ground_forest`). The
+  rest is park, with a tree every `trees.park_spacing` (16 m).
+- **Placement.** A jittered grid, seeded by `--seed`. Trunks stay
+  `trees.clearance` (4 m) from roads, junctions, bridges and buildings, as
+  seen from above. Each tree stands on the ground, turned and scaled at
+  random. There are at most `trees.max_trees` (30 000).
+- **Models.** Four low-poly kinds of our own, 70–420 triangles each:
+  `conifer` (three stacked cones), `broadleaf` (two crowns), `oval` (a tall
+  crown) and `small`. Forests are mostly conifers, parks mostly broadleaf
+  trees. Materials: `tree_bark`, `tree_leaves`, `tree_leaves_dark` and
+  `tree_needles`, plain colours.
+- **In the file.** One node per kind (`trees_<kind>`) holds all its trees,
+  with `EXT_mesh_gpu_instancing`. Blender's importer makes each tree an
+  object sharing its kind's mesh; the [scene script](#scene-script) turns
+  them into one Geometry Nodes object per kind. On hill_town (seed 1) that
+  is 16 611 trees on 73 ha of forest and the parks; Blender imports and
+  renders the city in about 15 s.
+
 ### What the .glb holds
 
 - **Roads** (`roads.py`). Every lane of every road is a strip between its
@@ -307,16 +387,23 @@ flatpak run org.blender.Blender --python $PWD/scripts/blender_scene.py -- $PWD/o
     (red, amber, green), all plain colours.
 - **Nodes.** `roads`, `marks`, `signals`, `ground`, `structures` and
   `buildings`, one object each in Blender. Each node has one primitive per
-  material.
+  material. The trees (`trees_<kind>`) and the cars (`car_NNN...`) have
+  nodes of their own.
 - **Ground, structures, buildings.**
   - The ground is split per triangle into `ground_land`,
-    `ground_vegetation` (mostly vegetation colour) and `water` (a smooth,
-    reflecting blue), with UVs (x, y).
+    `ground_vegetation` (mostly vegetation colour), `ground_forest` (the
+    vegetation inside a forest, with [trees](#trees)) and `water` (a
+    smooth, reflecting blue), with UVs (x, y).
   - Untextured land and vegetation keep the terrain colours as vertex
     colours.
-  - Buildings are split into `building_wall` and `building_roof`. Walls
-    get UVs along the facade and up from its base, so a facade texture
-    stands upright on the ground. Roofs and anything else facing up get
+  - Buildings are split into walls and roofs: flat roofs are
+    `building_roof`, pitched ones `building_roof_red` or
+    `building_roof_dark`, one per building by its ridge height. Each building's
+    walls get one facade, by its height: up to 20 m `brick` or `office`, up
+    to 40 m also `grey`, higher `grey`, `glass` or `curtain`
+    (`building_wall_<facade>`). The choice hashes the roof height, which
+    all walls of a building share. Walls get UVs along the facade and up
+    from its base, so a facade texture stands upright on the ground. Roofs and anything else facing up get
     (x, y).
   - Structures (`concrete`) get UVs the same way.
 - **Materials.** Every material is named, so it can be textured or replaced
@@ -326,8 +413,10 @@ flatpak run org.blender.Blender --python $PWD/scripts/blender_scene.py -- $PWD/o
   - `mark_white`, `mark_yellow`, ... for the marks.
   - `pole`, `sign_back`, `sign_rim_*`, `sign_<country>_<type>...`,
     `light_housing` and `light_red` / `_amber` / `_green` for the signals.
-  - `ground_land`, `ground_vegetation`, `water`, `concrete`,
-    `building_wall` and `building_roof` for the scene.
+  - `ground_land`, `ground_vegetation`, `ground_forest`, `water`,
+    `concrete`, `building_wall_<facade>` and `building_roof` for the
+    scene (`building_roof_red` / `_dark` on pitched roofs), and `tree_*`
+    for the trees.
 
   Colours are given as displayed (sRGB) and written linear, as glTF
   requires. UVs follow glTF, where v runs down the image.

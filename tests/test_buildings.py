@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import re
 
+import numpy as np
 import pytest
 from lxml import etree
-from shapely.geometry import LineString
+from shapely.geometry import LineString, Polygon, box
 
 from kadmos.graph.model import Edge, Node, RoadGraph
 from kadmos.scene.buildings import (
@@ -13,6 +14,7 @@ from kadmos.scene.buildings import (
     building_mesh,
     export_buildings,
     footprints,
+    hip_roof,
     road_half_extent,
 )
 from tests.grids import small_grid
@@ -162,3 +164,39 @@ def test_heights_follow_the_population():
     west = [h for p, h in zip(polys, heights) if p.centroid.x < 250.0]
     east = [h for p, h in zip(polys, heights) if p.centroid.x > 350.0]
     assert west and east and sum(west) / len(west) > 2 * sum(east) / len(east)
+
+
+def _projected_area(tris) -> float:
+    a = np.array(tris, float)
+    u, v = a[:, 1, :2] - a[:, 0, :2], a[:, 2, :2] - a[:, 0, :2]
+    return float(np.sum(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]) / 2)
+
+
+def test_hip_roof_on_a_rectangle():
+    tris = hip_roof(box(0, 0, 20, 10), 12.0, 30.0)
+    assert tris is not None and len(tris) == 6  # two quads along, two hips at the ends
+    a = np.array(tris)
+    rise = 5 * np.tan(np.radians(30))
+    assert a[:, :, 2].min() == pytest.approx(12.0) and a[:, :, 2].max() == pytest.approx(12.0 + rise)
+    ridge = a[np.isclose(a[:, :, 2], 12.0 + rise)][:, :2]
+    np.testing.assert_allclose(sorted(set(map(tuple, np.round(ridge, 6)))), [(5.0, 5.0), (15.0, 5.0)], atol=1e-6)
+    assert _projected_area(tris) == pytest.approx(200.0)  # covers the footprint, all faces up
+
+
+def test_hip_roof_on_a_square_is_a_pyramid_and_odd_shapes_stay_flat():
+    pyramid = hip_roof(box(0, 0, 10, 10), 0.0, 45.0)
+    assert pyramid is not None and len(pyramid) == 4
+    assert np.array(pyramid)[:, :, 2].max() == pytest.approx(5.0)
+    ell = Polygon([(0, 0), (20, 0), (20, 5), (5, 5), (5, 20), (0, 20)])
+    assert hip_roof(ell, 0.0, 30.0) is None
+    holed = Polygon([(0, 0), (20, 0), (20, 20), (0, 20)], [[(5, 5), (15, 5), (15, 15), (5, 15)]])
+    assert hip_roof(holed, 0.0, 30.0) is None
+
+
+def test_low_buildings_get_hip_roofs():
+    g = grid()
+    flat, _, n = building_mesh(g, BuildingParams(pitched_max_height=0.0))
+    pitched, _, m = building_mesh(g, BuildingParams(pitched_max_height=1000.0))
+    assert n == m > 0
+    tops = [max(p[2] for p in t) for t in flat]
+    assert max(max(p[2] for p in t) for t in pitched) > max(tops)  # ridges above the eaves

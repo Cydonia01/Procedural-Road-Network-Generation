@@ -283,6 +283,15 @@ traffic:  # cars driving in the .glb (animated; kadmos/scene/traffic.py): `expor
   vehicles: assets/vehicles   # vehicle models from scripts/fetch_vehicles.py (none there: low-poly cars)
   vehicle_categories: [car, van]  # model categories to drive (openx-assets: car, van, truck)
 
+trees:  # low-poly trees on the ground's vegetation (parks, forest) in the .glb (kadmos/scene/trees.py)
+  enabled: true
+  forest_spacing: 7.0      # distance between forest trees [m]
+  park_spacing: 16.0       # distance between park trees [m]
+  forest_area: 20000.0     # vegetation patches this big are forest (dense trees, forest floor) [m^2]
+  forest_edge: 10.0        # ... from this far inside the patch [m]
+  clearance: 4.0           # trunks this far from roads, structures and buildings [m]
+  max_trees: 30000         # at most this many (a seeded subset)
+
 structures:  # bridge decks and piers in the scene (kadmos/scene/structures.py)
   enabled: true
   deck_depth: 1.0          # deck below the road surface [m] (grade_separation clearance: 5 m + 1 m deck)
@@ -386,6 +395,8 @@ buildings:
   inset: 1.5                # building inset from its parcel's edges (front and side setbacks) [m]
   height_density: 10000.0   # buildings reach max_height from this density [people/km^2]; 0 = random heights
   color: [0.78, 0.76, 0.72]
+  pitched_max_height: 20.0  # buildings up to this height get a hip roof (0: all flat) [m]
+  roof_pitch: 30.0          # slope of the hip roofs [deg]
   y_up: true                # .obj only: y-up instead of OpenDRIVE's z-up
 
 esmini:

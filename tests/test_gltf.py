@@ -15,12 +15,42 @@ from kadmos.graph.io import load_json
 from kadmos.maps.terrain import LAND, TERRAIN_COLORS, VEGETATION, WATER
 from kadmos.opendrive.builder import OpenDriveBuilder
 from kadmos.opendrive.hdmap import HdMapParams
-from kadmos.scene.export import GltfParams, box_uvs, building_parts, ground_parts, scene_nodes
-from kadmos.scene.gltf import Material, Node, Primitive, accessor_array, linear, read_glb, write_glb
+from kadmos.scene.buildings import hip_roof
+from kadmos.scene.export import (
+    FACADE_BANDS,
+    ROOF_TILES,
+    GltfParams,
+    box_uvs,
+    building_parts,
+    facade,
+    ground_parts,
+    scene_nodes,
+)
+from kadmos.scene.gltf import (
+    Material,
+    Node,
+    Primitive,
+    accessor_array,
+    linear,
+    read_glb,
+    write_glb,
+)
 from kadmos.scene.junctions import SceneParams, junction_fill_mesh
-from kadmos.scene.marks import dashes, lane_mark_strips, mark_lines, mark_primitives, object_mark_strips
+from kadmos.scene.marks import (
+    dashes,
+    lane_mark_strips,
+    mark_lines,
+    mark_primitives,
+    object_mark_strips,
+)
 from kadmos.scene.osgt import IndexedMesh, Mesh
-from kadmos.scene.roads import LaneStrip, frame, junction_surface, lane_strips, road_primitives
+from kadmos.scene.roads import (
+    LaneStrip,
+    frame,
+    junction_surface,
+    lane_strips,
+    road_primitives,
+)
 from kadmos.scene.signals import _place, shape, sign_name, signal_primitives
 from kadmos.scene.textures import TextureLibrary, load_library
 from kadmos.validate.continuity import RoadEval
@@ -276,8 +306,39 @@ def test_box_uvs_run_along_walls_and_up_from_their_base():
 def test_buildings_split_into_walls_and_roofs():
     tris = [((0, 0, 0), (4, 0, 0), (4, 0, 3)), ((0, 0, 3), (4, 0, 3), (4, 4, 3))]
     parts = building_parts(Mesh("buildings", tris, [(0, -1, 0), (0, 0, 1)], (0.7, 0.6, 0.5)))
-    assert [p.material for p in parts] == ["building_wall", "building_roof"]
+    assert [p.material for p in parts] == ["building_roof", "building_wall_brick"]  # a 3 m wall: low
     assert all(len(p.indices) == 3 and p.uvs is not None for p in parts)
+
+
+def test_pitched_roofs_get_tiles_and_uvs_up_the_slope():
+    rise = 5 * np.tan(np.radians(30))
+    tris = hip_roof(Polygon([(0, 0), (20, 0), (20, 10), (0, 10)]), 12.0, 30.0)
+    flat = [((0, 0, 30), (4, 0, 30), (4, 4, 30))]
+    normals = []
+    for t in [*tris, *flat]:
+        a, b, c = (np.array(q, float) for q in t)
+        n = np.cross(b - a, c - a)
+        normals.append(tuple(n / np.linalg.norm(n)))
+    parts = building_parts(Mesh("buildings", [*tris, *flat], normals, (0.7, 0.6, 0.5)))
+    names = [p.material for p in parts]
+    assert "building_roof" in names and len(set(names) & set(ROOF_TILES)) == 1  # one tile per building
+    tiled = next(p for p in parts if p.material in ROOF_TILES)
+    assert len(tiled.indices) == 3 * len(tris)
+    side = np.array(tris[0], float)  # a long side: eaves at v 0, ridge at v -(slope length)
+    uv = box_uvs(side[None], np.array([normals[0]]))[0]
+    np.testing.assert_allclose(sorted(uv[:, 1]), [-rise / np.sin(np.radians(30)), 0.0, 0.0], atol=1e-9)
+
+
+def test_facades_follow_the_height_and_match_per_building():
+    low, mid, high = (set(names) for _, names in FACADE_BANDS)
+    tops = np.arange(10.0, 70.0, 0.37)
+    heights = tops - 1.0
+    picked = facade(heights, tops)
+    for h, name in zip(heights, picked):
+        assert name in (low if h <= 20 else mid if h <= 40 else high)
+    assert set(picked) == low | mid | high  # every facade gets used
+    np.testing.assert_array_equal(facade(heights, tops), picked)  # by the top: the same per building
+    assert len(set(facade(np.full(4, 30.0), np.full(4, 31.5)))) == 1
 
 
 def test_ground_splits_into_land_vegetation_and_water():

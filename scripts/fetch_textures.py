@@ -1,20 +1,24 @@
 """Download the textures the Blender export (.glb) embeds: run once per checkout.
 
-    python scripts/fetch_textures.py [--dest assets/textures] [--resolution 1K] [--force]
+    python scripts/fetch_textures.py [--dest assets/textures] [--resolution 2K] [--force]
 
-Two free sources, nothing else needed (Python standard library only):
+Three free sources, nothing else needed (Python standard library only):
 
 - **ambientCG** (ambientcg.com, CC0): surface textures for the scene's
-  materials (asphalt, concrete, grass, ground, facade, roof gravel); per
-  texture its colour, OpenGL normal and roughness maps from the
-  ``<ID>_<res>-JPG.zip`` download, and its real size [m] for tiling.
+  materials (asphalt, worn asphalt, concrete, paving stones, grass, ground,
+  forest floor, five facades, roof gravel, two roof tiles); per texture its colour, OpenGL
+  normal and roughness maps from the ``<ID>_<res>-JPG.zip`` download, and its
+  real size [m] for tiling.
+- **Poly Haven** (polyhaven.com, CC0): the sky, an HDR panorama of a partly
+  cloudy midday sky without ground ("pure sky"), which
+  scripts/blender_scene.py lights the scene with (glTF has no place for it).
 - **Wikimedia Commons** (German traffic signs, public domain as official
   works, § 5 UrhG): one PNG (rendered from the SVG) per sign the OpenDRIVE
   builder writes, named after the sign's material in the .glb
   (sign_DE_<type>[_<subtype>][_<value>]).
 
 Writes ``<dest>/<texture>/{color,normal,roughness}.jpg``,
-``<dest>/signs/<material>.png`` and ``<dest>/manifest.json`` (which material
+``<dest>/signs/<material>.png``, ``<dest>/sky/sky.hdr`` and ``<dest>/manifest.json`` (which material
 uses which files, tile sizes, sources and licences), which the export reads
 (gltf.textures). The choice of assets is fixed here, so every checkout gets
 the same textures. Files already there are kept unless --force.
@@ -40,24 +44,37 @@ USER_AGENT = "kadmos-fetch-textures/1.0 (procedural road networks; texture downl
 AMBIENTCG = "https://ambientcg.com/get?file={asset}_{res}-JPG.zip"
 COMMONS = "https://commons.wikimedia.org/wiki/Special:FilePath/{file}?width={width}"
 CC0 = "CC0 1.0 (ambientCG)"
+POLYHAVEN_HDRI = "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/{res}/{asset}_{res}.hdr"
+SKY = "kloofendal_48d_partly_cloudy_puresky"  # Poly Haven HDRI (Greg Zaal; sky edits Jarod Guest)
+SKY_FILE = "sky/sky.hdr"
 PD_SIGN = "public domain: German official work (§ 5 UrhG), Wikimedia Commons"
 
 # texture name -> (ambientCG asset id, tile size [m] along u, v)
 TEXTURES: dict[str, tuple[str, tuple[float, float]]] = {
     "asphalt": ("Asphalt033", (2.5, 2.5)),
+    "asphalt_worn": ("Asphalt026C", (4.0, 4.0)),  # size not published: estimated from its cracks
     "concrete": ("Concrete049", (1.1, 1.1)),
-    "paving": ("Concrete034", (1.1, 0.55)),
+    "paving": ("PavingStones099", (2.0, 2.0)),
     "grass": ("Grass004", (1.4, 1.4)),
     "ground": ("Ground037", (2.1, 2.1)),
+    "forest": ("Ground106", (2.5, 2.5)),
     "facade": ("Facade018A", (13.0, 13.0)),
+    "facade_brick": ("Facade020A", (13.0, 13.0)),
+    "facade_grey": ("Facade019A", (13.0, 13.0)),
+    "facade_glass": ("Facade006", (28.0, 28.0)),  # size not published: 8 floors of 3.5 m
+    "facade_curtain": ("Facade001", (30.0, 30.0)),  # size not published: 10 panel rows of 3 m
     "gravel": ("Gravel023", (1.5, 1.5)),
+    "tiles_red": ("RoofingTiles012A", (2.9, 2.9)),
+    "tiles_dark": ("RoofingTiles013A", (2.9, 2.9)),
 }
 # .glb material -> texture name
 MATERIALS: dict[str, str] = {
-    "lane_driving": "asphalt", "lane_shoulder": "asphalt", "lane_other": "asphalt",
+    "lane_driving": "asphalt", "lane_shoulder": "asphalt", "lane_other": "asphalt",  # asphalt_worn: off, kept
     "lane_border": "concrete", "lane_sidewalk": "paving", "lane_median": "grass",
-    "concrete": "concrete", "ground_land": "ground", "ground_vegetation": "grass",
-    "building_wall": "facade", "building_roof": "gravel",
+    "concrete": "concrete", "ground_land": "ground", "ground_vegetation": "grass", "ground_forest": "forest",
+    "building_wall_office": "facade", "building_wall_brick": "facade_brick", "building_wall_grey": "facade_grey",
+    "building_wall_glass": "facade_glass", "building_wall_curtain": "facade_curtain", "building_roof": "gravel",
+    "building_roof_red": "tiles_red", "building_roof_dark": "tiles_dark",
 }
 # ambientCG map name in the zip -> our file name
 MAPS = {"Color": "color.jpg", "NormalGL": "normal.jpg", "Roughness": "roughness.jpg"}
@@ -125,10 +142,14 @@ def extract_maps(data: bytes, asset: str, resolution: str) -> dict[str, bytes]:
         return out
 
 
-def manifest(resolution: str, signs: dict[str, str]) -> dict:
+def sky_url(resolution: str) -> str:
+    return POLYHAVEN_HDRI.format(asset=SKY, res=resolution.lower())
+
+
+def manifest(resolution: str, signs: dict[str, str], sky: bool = True) -> dict:
     """The manifest the export reads: textures (files, tile size, source, licence), which
-    material uses which texture, and the sign images that were downloaded."""
-    return {
+    material uses which texture, the sign images that were downloaded, and the sky."""
+    out = {
         "resolution": resolution,
         "textures": {
             name: {"files": {k.split(".")[0]: f"{name}/{k}" for k in MAPS.values()}, "tile": list(tile),
@@ -140,9 +161,13 @@ def manifest(resolution: str, signs: dict[str, str]) -> dict:
                                                                f"{urllib.parse.quote(f.replace(' ', '_'))}",
                          "license": PD_SIGN} for name, f in sorted(signs.items())},
     }
+    if sky:
+        out["sky"] = {"file": SKY_FILE, "source": f"https://polyhaven.com/a/{SKY}",
+                      "license": "CC0 1.0 (Poly Haven)", "authors": "Greg Zaal, Jarod Guest"}
+    return out
 
 
-def fetch(dest: Path, resolution: str = "1K", force: bool = False, sign_width: int = 512,
+def fetch(dest: Path, resolution: str = "2K", force: bool = False, sign_width: int = 512,
           get: Fetch = http_get, pause: float = 1.0) -> dict:
     """Download everything into dest and write the manifest; returns it. A sign that fails
     is left out (logged); a texture that fails stops the run."""
@@ -156,6 +181,15 @@ def fetch(dest: Path, resolution: str = "1K", force: bool = False, sign_width: i
         folder.mkdir(exist_ok=True)
         for file, data in extract_maps(get(ambientcg_url(asset, resolution)), asset, resolution).items():
             (folder / file).write_bytes(data)
+    sky = dest / SKY_FILE
+    if force or not sky.is_file():
+        log.info("sky: downloading %s", SKY)
+        try:
+            data = get(sky_url(resolution))
+            sky.parent.mkdir(exist_ok=True)
+            sky.write_bytes(data)
+        except OSError as err:
+            log.error("sky: %s (left out: Blender's own sky)", err)
     got: dict[str, str] = {}
     (dest / "signs").mkdir(exist_ok=True)
     for name, file in SIGNS.items():
@@ -172,7 +206,7 @@ def fetch(dest: Path, resolution: str = "1K", force: bool = False, sign_width: i
             path.write_bytes(data)
             time.sleep(pause)  # be gentle with Commons
         got[name] = file
-    out = manifest(resolution, got)
+    out = manifest(resolution, got, sky.is_file())
     (dest / "manifest.json").write_text(json.dumps(out, indent=2, ensure_ascii=False))
     log.info("wrote %s: %d textures, %d signs", dest / "manifest.json", len(TEXTURES), len(got))
     return out
@@ -181,8 +215,8 @@ def fetch(dest: Path, resolution: str = "1K", force: bool = False, sign_width: i
 def main(argv: Optional[list[str]] = None) -> int:
     p = argparse.ArgumentParser(description="Download the CC0 textures and sign images for the .glb export")
     p.add_argument("--dest", default="assets/textures", help="target folder (default %(default)s)")
-    p.add_argument("--resolution", default="1K", choices=["1K", "2K", "4K"],
-                   help="ambientCG resolution (default %(default)s)")
+    p.add_argument("--resolution", default="2K", choices=["1K", "2K", "4K"],
+                   help="texture and sky resolution (default %(default)s; --force to replace others)")
     p.add_argument("--force", action="store_true", help="download again what is already there")
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")

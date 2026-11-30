@@ -57,7 +57,7 @@ These go **before** the command, e.g. `python -m cli -v pipeline ...`:
 Every default lives in [`kadmos/defaults.yaml`](../kadmos/defaults.yaml),
 one section per component. Examples: `generators.<name>`,
 `maps.<kind>.<name>`, `drape`, `design`, `opendrive`, `hdmap`,
-`cross_section`, `turn_lanes`, `road_marks`, `junction_control`, `traffic_lights`, `annotate`, `pipeline`, `scene`, `ground`, `structures`, `buildings`, `gltf`, `traffic`, `esmini`.
+`cross_section`, `turn_lanes`, `road_marks`, `junction_control`, `traffic_lights`, `annotate`, `pipeline`, `scene`, `ground`, `structures`, `buildings`, `gltf`, `traffic`, `trees`, `esmini`.
 
 Parameters are layered. Each layer overrides the one before it:
 
@@ -302,7 +302,9 @@ roads, so the network must be draped) and the bridge structures.
 (sampling step, lane colours, `marks`, `mark_lift`, `signals`, `textures`: the
 library from `scripts/fetch_textures.py`, embedded when there), `ground:`, `structures:` and `buildings:`.
 `--cars N` adds N animated cars ([cars](scene.md#cars); `traffic:` section,
-routes from `--seed`).
+routes from `--seed`). With the ground, trees stand on its vegetation
+([trees](scene.md#trees); `trees:` section, `enabled: false` for none;
+placed from `--seed`).
 See [Blender export](scene.md#blender-export-glb).
 
 ## view

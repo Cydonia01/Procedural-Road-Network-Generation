@@ -88,6 +88,17 @@ class Model:
     credit: str = ""
 
 
+@dataclass(frozen=True)
+class Instances:
+    """Copies of a node's primitives (in its own frame: z-up, origin at the base) standing at
+    positions (world, z-up), turned by yaw about the vertical and scaled; written as one node
+    with EXT_mesh_gpu_instancing."""
+
+    positions: np.ndarray  # (n, 3)
+    yaws: np.ndarray  # (n,) [rad]
+    scales: np.ndarray  # (n,)
+
+
 @dataclass
 class Node:
     """Primitives in world coordinates; with motion, in the node's own frame (z-up, x
@@ -95,7 +106,8 @@ class Node:
     (imported once per key, its meshes shared by every node that uses it). paint: base
     colours (sRGB) for model materials by name, a copy of each material per colour (the
     meshes using them copied too, their vertex data shared). parts: rotations of model
-    nodes by name (Keyframes without positions), replacing their own."""
+    nodes by name (Keyframes without positions), replacing their own. instances: the
+    primitives (in the node's own frame) repeated at many places."""
 
     name: str
     primitives: list[Primitive] = field(default_factory=list)
@@ -103,6 +115,7 @@ class Node:
     model: Optional[Model] = None
     paint: dict[str, RGB] = field(default_factory=dict)
     parts: dict[str, Keyframes] = field(default_factory=dict)
+    instances: Optional[Instances] = None
 
 
 def from_mesh(mesh: Union[Mesh, IndexedMesh], material: str, planar_uv: bool = False) -> Primitive:
@@ -123,9 +136,10 @@ def from_mesh(mesh: Union[Mesh, IndexedMesh], material: str, planar_uv: bool = F
 
 
 def scene_origin(nodes: list[Node]) -> np.ndarray:
-    """Centre of the bounding box of every position (of nodes without motion), rounded to
+    """Centre of the bounding box of every position (of nodes without motion or instances), rounded to
     whole metres."""
-    pts = [p.positions for n in nodes if n.motion is None for p in n.primitives if len(p.positions)]
+    pts = [p.positions for n in nodes if n.motion is None and n.instances is None for p in n.primitives
+           if len(p.positions)]
     if not pts:
         return np.zeros(3)
     allp = np.vstack(pts)
@@ -353,7 +367,8 @@ def write_glb(path: Union[str, Path], nodes: list[Node], materials: list[Materia
             channels.append({"sampler": sampler, "target": {"node": index, "path": channel}})
 
     for node in nodes:
-        local = np.zeros(3) if node.motion is not None else origin  # moving nodes: own frame
+        own_frame = node.motion is not None or node.instances is not None
+        local = np.zeros(3) if own_frame else origin  # moving and instanced nodes: own frame
         prims = []
         for p in node.primitives:
             if len(p.indices) < 3:
@@ -387,6 +402,17 @@ def write_glb(path: Union[str, Path], nodes: list[Node], materials: list[Materia
             meshes = painted(node.model, node.paint)
             gl_node["children"] = [instance(node.model, r, meshes, named)
                                    for r in imported[node.model.key]["roots"]]
+        if node.instances is not None and prims:
+            inst = node.instances
+            half = np.asarray(inst.yaws, float) / 2
+            zeros = np.zeros_like(half)
+            scale = np.repeat(np.asarray(inst.scales, float)[:, None], 3, axis=1)
+            gl_node["extensions"] = {"EXT_mesh_gpu_instancing": {"attributes": {
+                "TRANSLATION": add(_y_up(np.asarray(inst.positions, float) - origin).astype(np.float32), "VEC3", 0),
+                "ROTATION": add(np.column_stack([zeros, np.sin(half), zeros, np.cos(half)]).astype(np.float32),
+                                "VEC4", 0),  # yaw about glTF's y (up)
+                "SCALE": add(scale.astype(np.float32), "VEC3", 0)}}}
+            used_extensions.add("EXT_mesh_gpu_instancing")
         if node.motion is not None:
             m = node.motion
             if m.positions is not None:
