@@ -65,11 +65,13 @@ def test_sweep_seed_60_now_builds():
 
 @pytest.mark.slow
 def test_buildable_networks_are_unchanged(monkeypatch):
-    # The repair only touches edges the builder would reject: a seed that built
-    # before (seed 1) gives the same graph with the repair switched off.
-    repaired = graph_to_dict(grown("city", 1, maps=True))
+    # The repair only touches edges the builder would reject: a seed with none (seed 1,
+    # with 5 m stubs allowed) gives the same graph with the repair switched off.
+    monkeypatch.setattr("kadmos.generators.repair.MIN_ROAD_LENGTH", 5.0)
+    maps = grown_maps("city", 1)
+    repaired = graph_to_dict(LSystemGenerator().generate(LSystemParams.preset("city"), 1, maps))
     monkeypatch.setattr("kadmos.generators.lsystem.repair_short_edges", lambda graph, **kw: 0)
-    unrepaired = LSystemGenerator().generate(LSystemParams.preset("city"), 1, grown_maps("city", 1))
+    unrepaired = LSystemGenerator().generate(LSystemParams.preset("city"), 1, maps)
     assert graph_to_dict(unrepaired) == repaired
 
 

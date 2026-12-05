@@ -72,6 +72,7 @@ generators:
     highway_speed: 22.2        # [m/s] (80 km/h) of at-grade highways
     freeway_speed: 27.8        # [m/s] (100 km/h) of highways with highway_crossings: separated
     max_bridge_length: 250.0   # [m] of water a highway may cross
+    highway_spacing: 0.0       # [m] a highway keeps this far from near-parallel highways beside it; 0 = off
     street_min_density: 500.0  # streets stop below this [people/km^2]
     avoid_vegetation: true     # streets stay out of parks / forest
     prune_factor: 0.4          # a street hitting water / vegetation keeps >= this share
@@ -368,6 +369,7 @@ design:  # design-speed rules for road geometry (kadmos/geometry/design.py; AASH
   road_clearance: 1.0       # min gap between a fitted curve and any other road [m]
   max_corner_offset: 0.0    # max distance a curve may cut inside its corner [m]; 0 = no limit
   min_lane_radius: 10.0     # a bend whose innermost lane would turn tighter stays a junction [m]
+  loop_min_lane_radius: 5.0 # ... on a cul-de-sac bulb's loop (a slow turn-around) [m]
 
 align:  # `align` step: radius caps for bends whose curve leaves legal ground (kadmos/maps/align.py)
   max_grade: 0.15           # max terrain rise / run along a curve; 0 = no limit

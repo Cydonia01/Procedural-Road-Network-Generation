@@ -358,7 +358,7 @@ Two knobs between a well-connected grid and a tree of cul-de-sacs:
   lanes), which is split there. This is undone where the moved arm would:
   - cross a road;
   - meet another road closer than `min_angle_deg`; or
-  - leave less than 5 m of road between the two T junctions after their trims.
+  - leave less than 10 m of road between the two T junctions after their trims.
 
 ## Roundabouts
 
@@ -461,6 +461,7 @@ water, and with freeways no street could start anywhere else. Maps are sampled e
 | `highway_lanes`, `highway_lane_width` | (3, 3), 3.75 | Lanes and lane width [m] |
 | `highway_speed`, `freeway_speed` | 22.2, 27.8 | Speed of at-grade highways, and of freeways (`highway_crossings: separated`) [m/s] |
 | `max_bridge_length` | 250 | Longest water crossing [m] |
+| `highway_spacing` | 0 (300 in `city`, `mixed_city`, `highway_corridor`) | A new highway segment keeps this far from a near-parallel highway beside it (within `parallel_deg`, overlapping it along its direction, not joined to it); 0 = off [m] |
 | `street_min_density` | 500 | Streets stop below this [people/km²] |
 | `avoid_vegetation` | true | Streets stay out of parks and forest |
 | `prune_factor` | 0.4 | Share of a street that must remain after pruning |

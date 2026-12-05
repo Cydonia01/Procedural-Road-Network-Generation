@@ -233,6 +233,7 @@ class LSystemParams:
     highway_speed: float = _D["highway_speed"]  # [m/s] at-grade highways
     freeway_speed: float = _D["freeway_speed"]  # [m/s] highways with highway_crossings: separated
     max_bridge_length: float = _D["max_bridge_length"]  # [m] of water a highway may cross
+    highway_spacing: float = _D["highway_spacing"]  # [m] from near-parallel highways beside one; 0 = off
     street_min_density: float = _D["street_min_density"]  # [people/km^2] streets stop below
     avoid_vegetation: bool = _D["avoid_vegetation"]  # streets stay out of parks / forest
     prune_factor: float = _D["prune_factor"]  # min share of a street left after pruning
@@ -326,8 +327,8 @@ class LSystemParams:
         if not 0.0 <= self.highway_branch_prob <= 1.0 or not 0.0 <= self.prune_factor <= 1.0:
             raise ValueError("highway_branch_prob and prune_factor must be in [0, 1]")
         if min(self.max_bridge_length, self.highway_min_density, self.street_min_density,
-               self.max_grade) < 0:
-            raise ValueError("max_bridge_length, densities and max_grade must be >= 0")
+               self.max_grade, self.highway_spacing) < 0:
+            raise ValueError("max_bridge_length, densities, max_grade and highway_spacing must be >= 0")
         if self.curve_tortuosity < 1.0:
             raise ValueError("need curve_tortuosity >= 1")
         if len(self.oneway_pattern) != 2 or any(o not in ONEWAY_PATTERNS for o in self.oneway_pattern):
@@ -996,6 +997,8 @@ class _Growth:
             return False
         if p.body_check and not self.clear_of_bodies(a, end, end_node, split_edge, axis):
             return False
+        if axis == HIGHWAY and p.highway_spacing > 0 and not self.clear_of_parallel_highways(a, end, end_node):
+            return False
         return not self.under or self.clear_of_highways(a, end)
 
     def min_angle(self, axis: int, other_axis: int) -> float:
@@ -1027,6 +1030,34 @@ class _Growth:
             if min(angle, 180.0 - angle) < p.parallel_deg:
                 gap += p.min_block_depth
             if _segment_distance(pa, end, qa, qb) < gap:
+                return False
+        return True
+
+    def clear_of_parallel_highways(self, a: int, end: Point, end_node: Optional[int]) -> bool:
+        """Whether highway segment a -> end keeps highway_spacing from every near-parallel
+        highway beside it (one it does not join that overlaps it along its direction; the
+        highway's own stretch behind it does not). Highways tens of metres apart, side by
+        side, looked like a duplicated road."""
+        p, pa = self.p, self.pos[a]
+        dx, dy = end[0] - pa[0], end[1] - pa[1]
+        length = math.hypot(dx, dy)
+        if length <= 0:
+            return True
+        ux, uy = dx / length, dy / length
+        touching = {a} | ({end_node} if end_node is not None else set())
+        for eid in self.edge_index.query(pa, end, p.highway_spacing):
+            ea, eb, other_axis = self.edges[eid]
+            if other_axis != HIGHWAY or touching & {ea, eb}:
+                continue
+            qa, qb = self.pos[ea], self.pos[eb]
+            angle = _angle_between((dx, dy), (qb[0] - qa[0], qb[1] - qa[1]))
+            if min(angle, 180.0 - angle) >= p.parallel_deg:
+                continue
+            ta = (qa[0] - pa[0]) * ux + (qa[1] - pa[1]) * uy
+            tb = (qb[0] - pa[0]) * ux + (qb[1] - pa[1]) * uy
+            if max(ta, tb) < 0.0 or min(ta, tb) > length:
+                continue  # behind or ahead of it, not beside it
+            if _segment_distance(pa, end, qa, qb) < p.highway_spacing:
                 return False
         return True
 

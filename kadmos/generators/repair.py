@@ -55,7 +55,7 @@ log = logging.getLogger(__name__)
 
 MAX_DEGREE = 5  # roads a collapsed node may join (Teng & Bidarra's vertex-degree rule)
 LENGTH_EPS = 1e-9
-MIN_ROAD_LENGTH = 5.0  # [m] least road an edge between two junctions keeps after both trims
+MIN_ROAD_LENGTH = 10.0  # [m] least road an edge between two junctions keeps after both trims
 
 
 def short_edges(graph: RoadGraph, design: DesignParams = DesignParams(),

@@ -264,3 +264,33 @@ def test_cli_map_file_errors(tmp_path):
     with pytest.raises(SystemExit, match="holds a elevation map"):
         main(["generate", "lsystem", "--map-file", f"terrain={tmp_path / 'e.npz'}",
               "-o", str(tmp_path / "g.json")])
+
+
+@pytest.mark.slow
+def test_highway_spacing_keeps_highways_from_running_side_by_side():
+    """mixed_city seed 42 grew pairs of highways tens of metres apart; with highway_spacing
+    no highway edge has a near-parallel one beside it (overlapping it along its direction,
+    not joined to it) closer than the spacing."""
+    from kadmos.generators.lsystem import _angle_between, _segment_distance
+
+    g = grown("mixed_city", 42, maps=True)
+    p = LSystemParams.preset("mixed_city")
+    assert p.highway_spacing > 0
+    hw = [e for e in g.edges.values() if e.road_class == "highway"]
+    assert hw
+    pos = {n.id: (n.x, n.y) for n in g.nodes.values()}
+    for i, e in enumerate(hw):
+        a, b = pos[e.from_node], pos[e.to_node]
+        length = math.dist(a, b)
+        ux, uy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+        for f in hw[i + 1:]:
+            if {e.from_node, e.to_node} & {f.from_node, f.to_node}:
+                continue
+            c, d = pos[f.from_node], pos[f.to_node]
+            angle = _angle_between((b[0] - a[0], b[1] - a[1]), (d[0] - c[0], d[1] - c[1]))
+            if min(angle, 180.0 - angle) >= p.parallel_deg:
+                continue
+            ts = [(q[0] - a[0]) * ux + (q[1] - a[1]) * uy for q in (c, d)]
+            if max(ts) < 0 or min(ts) > length:
+                continue
+            assert _segment_distance(a, b, c, d) >= p.highway_spacing - 1e-6, (e.id, f.id)

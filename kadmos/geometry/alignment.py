@@ -25,7 +25,9 @@ Per chain (see chains.py):
    the offset to the farthest lane centre): the design radius includes that
    offset, and a corner that can't have it gets the advisory speed of the
    lane radius it has. A corner whose lane radius would be below
-   min_lane_radius is not fitted at all: its node stays a junction.
+   min_lane_radius is not fitted at all: its node stays a junction. On a cul-de-sac
+   bulb's loop, a slow turn-around about 15 m across, loop_min_lane_radius applies
+   instead, so the loop is one smooth road and not a polygon of junctions.
 
 Stations: each graph node maps to a station on its chain road (an inner node to
 its corner's midpoint, a chain end to minus its trim / length plus its trim),
@@ -272,6 +274,7 @@ def network_alignment(graph: RoadGraph, params: DesignParams = DesignParams(),
             caps[n.id] = min(n.radius_cap, caps.get(n.id, math.inf))
     forced: set[int] = set()
     adjacency = graph.adjacency()  # the graph does not change here
+    bulbs = {n for c in graph.metadata.get("culdesacs", []) for n in c["loop"]}
     while True:
         chains = find_chains(graph, params.max_merge_deflection_deg, forced)
         junctions = junction_nodes(graph, chains, adjacency)
@@ -280,7 +283,8 @@ def network_alignment(graph: RoadGraph, params: DesignParams = DesignParams(),
         fitted = tuple(align_chain(graph, c, trims, params, caps, check, extent) for c in chains)
         # A bend too tight for its innermost lane stays a junction (one lane-centre
         # turn per lane), which may change the room of its neighbours: refit.
-        tight = {c.node for ca in fitted for c in ca.corners if c.lane_radius < params.min_lane_radius}
+        tight = {c.node for ca in fitted for c in ca.corners
+                 if c.lane_radius < (params.loop_min_lane_radius if c.node in bulbs else params.min_lane_radius)}
         if not tight:
             break
         log.debug("bends too tight for their inner lanes stay junctions: %s", sorted(tight))

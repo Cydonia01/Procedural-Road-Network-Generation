@@ -86,6 +86,7 @@ generators:
     # A city-sized area for use with input maps (pipeline --maps): highways
     # between population centres, noisy grid streets in between.
     city:
+      highway_spacing: 300.0  # no highways side by side, tens of metres apart
       extent: [3000.0, 2400.0]
       detour_ratio: 2.5
       start: [0.5, 0.5]
@@ -115,6 +116,7 @@ generators:
     # Freeway corridor (input maps): grade-separated highways reached through diamond
     # interchanges, with lane adds and drops; streets as in city.
     highway_corridor:
+      highway_spacing: 300.0  # no highways side by side, tens of metres apart
       extent: [3000.0, 2400.0]
       detour_ratio: 2.5
       start: [0.5, 0.5]
@@ -137,6 +139,7 @@ generators:
     # organic, contour and suburb streets from the style map, each grid at its own angle;
     # highways between population centres.
     mixed_city:
+      highway_spacing: 300.0  # no highways side by side, tens of metres apart
       global_goal: field
       extent: [3000.0, 2400.0]
       start: [0.5, 0.5]

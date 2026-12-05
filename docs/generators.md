@@ -52,9 +52,10 @@ network that already builds is returned unchanged:
 - **too short:** edges between two junctions whose trims add up to more than
   the edge's length;
 - **stubs:** once every edge fits, a single-edge road between two junctions
-  that keeps less than 5 m after both trims, measured on the builder's own
+  that keeps less than 10 m (`MIN_ROAD_LENGTH`) after both trims, measured on the builder's own
   alignment. A stub can't change from one sloped junction's grade and
-  banking to the other's.
+  banking to the other's, and put a junction's lines and signs a few metres
+  after the last one's.
 
 Each is fixed by the first option that works:
 

@@ -187,7 +187,10 @@ plot, the build and the buildings. For each chain:
    - A corner whose innermost lane radius would fall below `min_lane_radius`
      (10 m) is not fitted. Its node stays a two-arm junction with a turn per
      lane, since lanes offset from a very tight reference line degenerate.
-     The network is then refitted.
+     The network is then refitted. On a cul-de-sac bulb's loop (a slow
+     turn-around about 30 m across) the limit is `loop_min_lane_radius`
+     (5 m), so the loop is one smooth road rather than a polygon of short
+     roads and junctions.
 
 **Stations.** Every node maps to a station on its chain road; an inner node
 maps to its corner's midpoint. Distances along the straight polyline map

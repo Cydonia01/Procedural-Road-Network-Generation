@@ -219,3 +219,22 @@ def test_cut_lets_a_one_way_ring_run_on():
     g.add_node(Node(5, 0, -100)); g.add_node(Node(6, 0, -200))
     g.add_edge(Edge(4, 1, 5, "street", 1, 1)); g.add_edge(Edge(5, 5, 6, "street", 1, 1))
     assert cut_dead_ends(g, keep=[]) == 0
+
+
+def test_a_bulb_loop_is_one_smooth_road_not_a_polygon_of_junctions():
+    """Bulb corners turn 60 deg on a ~15 m circle: their lane radius is under min_lane_radius
+    but over loop_min_lane_radius, so the loop's far corners merge into curved roads. Of
+    its five corners at most three stay junctions: the two beside the stem (whose tangents
+    its trims take) and one that splits the loop (a road may not start and end at the
+    same junction)."""
+    from kadmos.geometry.alignment import network_alignment
+    from kadmos.geometry.design import DesignParams
+
+    g = street((0, 0), (200, 0), (400, 0))
+    assert bulbs(g) == 2
+    na = network_alignment(g, DesignParams())
+    for c in g.metadata["culdesacs"]:
+        loop_junctions = set(na.junctions) & set(c["loop"])
+        assert len(loop_junctions) <= 3, loop_junctions
+    strict = network_alignment(g, DesignParams(loop_min_lane_radius=DesignParams().min_lane_radius))
+    assert len(set(strict.junctions)) > len(set(na.junctions))  # the old limit kept them all
