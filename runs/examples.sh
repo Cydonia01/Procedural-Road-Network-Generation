@@ -33,6 +33,18 @@ EXAMPLES=(
 "hill_town|Hill town: contour streets on hilly maps|lsystem --preset hill_town --maps --seed 1"
 "freeways|City with freeways and overpasses|lsystem --preset city --maps --seed 1 --set highway_crossings=separated"
 "highway_corridor|Freeway corridor with a diamond interchange, lane adds and drops|lsystem --preset highway_corridor --maps --seed 1"
+"city_s42|City on other maps (seed 42): its own highways, river and hills|lsystem --preset city --maps --seed 42"
+"city_rural|City with the rural cross-section: wider medians, rural speeds and signs|lsystem --preset city --maps --seed 5 --cross-section rural"
+"city_dense|Denser city: streets branch more often (branch_prob 0.8)|lsystem --preset city --maps --seed 9 --set branch_prob=0.8"
+"city_big_blocks|City with larger blocks (200 x 120 m)|lsystem --preset city --maps --seed 3 --set block_size=[200,120]"
+"paris_s7|Paris on another seed: a different star and rings|lsystem --preset paris --seed 7"
+"organic_town|Organic town: the grid bent by smooth noise|lsystem --preset organic_town --seed 3"
+"skewed_grid|Skewed grid: streets cross the avenues at 60-90 deg, in patches|lsystem --preset skewed_grid --seed 5"
+"suburb_plain|Suburb without HD maps: the plain driving-lane network|lsystem --preset suburb --seed 7 --no-hd"
+"mixed_rivers|Mixed city with three rivers and their bridges|lsystem --preset mixed_city --maps --seed 11 --map-set terrain.rivers=3"
+"hill_town_s7|Hill town on other maps (seed 7)|lsystem --preset hill_town --maps --seed 7"
+"highway_corridor_s42|Freeway corridor on other maps (seed 42): seed point moved off a river|lsystem --preset highway_corridor --maps --seed 42"
+"manhattan_s7|Manhattan grid on another seed|lsystem --preset manhattan_like --seed 7"
 )
 
 generate() {

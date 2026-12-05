@@ -16,7 +16,8 @@ from kadmos.history import RunStore  # noqa: E402
 
 INTRO = """# Example runs
 
-Eight cities, each the final product: one `pipeline` run with HD maps
+Twenty cities, each the final product: the presets on different seeds and
+with their main parameters changed. Each is one `pipeline` run with HD maps
 (medians, road marks, signs, lights, turn lanes), buildings, a ground mesh
 where the city is grown on input maps, and a drive-check. Each opens in odrviewer.
 Made by [`examples.sh`](examples.sh); this page is written from the run
@@ -59,10 +60,23 @@ def view_command(folder: Path) -> str | None:
     return f"python -m cli view {rel}"
 
 
+def example_notes() -> list[str]:
+    """The notes of the examples in examples.sh, in its order."""
+    notes = []
+    for line in (HERE / "examples.sh").read_text().splitlines():
+        line = line.strip()
+        if line.startswith('"') and line.count("|") == 2:
+            notes.append(line.strip('"').split("|")[1])
+    return notes
+
+
 def main() -> None:
     out = [INTRO, "## Cities\n"]
-    for r in RunStore(ROOT / "out").runs():
-        if not r.note:  # examples.sh gives every example a note; other runs stay out
+    newest = {r.note: r for r in RunStore(ROOT / "out").runs() if r.note}  # runs() is oldest first
+    for note in example_notes():  # older runs with other notes (removed features) stay out
+        r = newest.get(note)
+        if r is None:
+            print(f"no run for: {note}")
             continue
         lines = [r.command_line()]
         view = view_command(ROOT / "out" / r.hash)
