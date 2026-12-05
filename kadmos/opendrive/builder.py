@@ -124,7 +124,7 @@ ROAD_TYPE = xodr.RoadType.town
 HEADER_DATE = "1970-01-01T00:00:00"
 # Significant digits of every decimal the .xodr holds (P6): float reprs carry 17, of which
 # the last are noise. 10 shift esmini's lane positions by under a micrometre on a 4 km
-# city (plans/2026-11-13-polish-performance.md) and make the file about 12 % smaller.
+# city and make the file about 12 % smaller.
 XODR_DIGITS = 10
 ESMINI_LENGTH_SNAP = 1e-4  # geometry lengths this little above a whole metre hang esmini [m]
 DEFAULT_JUNCTION_MARGIN = DEFAULTS["opendrive"]["junction_margin"]

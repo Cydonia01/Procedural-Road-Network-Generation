@@ -64,6 +64,5 @@ kadmos/        the package (module map: docs/architecture.md#module-map)
 tests/          pytest suite and RoadGraph fixtures
 docs/           documentation
 runs/           example runs and their inputs
-plans/          plans, design discussions and reviews (traceability)
 files/          reference papers
 ```

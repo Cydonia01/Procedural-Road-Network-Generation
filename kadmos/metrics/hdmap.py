@@ -15,7 +15,7 @@ there is one), so it counts any network the same way:
 - from the sidecar, if it has them: the junction control mix, signal plans
   and their phases, lane-use records, banned movements.
 
-Used for the stage B baseline (plans/2026-10-29-stage-b-implementation.md).
+Used for the stage B baseline.
 """
 
 from __future__ import annotations

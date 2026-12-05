@@ -12,7 +12,7 @@ way, whichever generator and builder made it:
 - curvature jumps in the travel direction across lane links between roads,
   and across geometry boundaries inside a road.
 
-Used for the stage A baseline (plans/2026-10-23-stage-a-geometry-implementation.md).
+Used for the stage A baseline.
 """
 
 from __future__ import annotations

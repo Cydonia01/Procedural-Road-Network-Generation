@@ -7,9 +7,7 @@ It never imports `scenariogeneration` or `kadmos.opendrive`, so generators
 can use it without touching OpenDRIVE.
 
 Heights, banking and overpasses are in [Heights](heights.md). How the shapes
-become XML is in [OpenDRIVE builder](opendrive.md). The plan and reasoning
-are in
-[`plans/2026-10-23-stage-a-geometry-implementation.md`](../plans/2026-10-23-stage-a-geometry-implementation.md).
+become XML is in [OpenDRIVE builder](opendrive.md).
 
 | Module | Contents |
 |--------|----------|

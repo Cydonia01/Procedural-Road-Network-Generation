@@ -203,7 +203,6 @@ assets/textures/           texture library from fetch_textures.py (git-ignored)
 assets/vehicles/           vehicle models from fetch_vehicles.py, with their licences (git-ignored)
 tests/                     pytest suite; fixtures/ and data/ hold RoadGraph JSONs
 runs/                      example runs (examples.sh, generated README) and inputs
-plans/                     plans, discussions and reviews, with the prompts behind them
 ```
 
 ## Output files
