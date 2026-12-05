@@ -169,6 +169,7 @@ STREET_X, AVENUE_Y, HIGHWAY, RING = 0, 1, 2, 3
 SEED_RAYS = 16  # directions tried for the first two highways
 GRADE_BASELINE = 25.0  # [m] grade is measured over this distance; roads smooth out smaller bumps
 HIGHWAY_SIDE = 3.0  # [m] room assumed beside highways while growing (body check)
+ROOMY_SHARE = 0.8  # a moved seed point wants this share of legal ground within a block length
 
 _D = section(DEFAULTS, "generators", "lsystem")
 
@@ -1439,7 +1440,10 @@ class _MapView:
         return True
 
     def legal_start(self, pt: Point) -> Point:
-        """The seed point, or the nearest legal cell centre inside the area if it is illegal."""
+        """The seed point, or if it is illegal the nearest legal cell centre inside the area
+        with room around it (ROOMY_SHARE of the cells within a block length legal), else the
+        nearest legal one. A seed moved onto a river bank or into a small clearing had no
+        room for the first streets, and with freeways no street could start elsewhere."""
         if self.terrain is None or not self._illegal_for_streets(np.array([pt[0]]), np.array([pt[1]]))[0]:
             return pt
         wx, wy = self.terrain.grid.cell_centers()
@@ -1451,7 +1455,14 @@ class _MapView:
         if not ok.any():
             log.warning("lsystem: no legal land in the area; starting on water")
             return pt
-        d = np.where(ok, np.hypot(lx - pt[0], ly - pt[1]), np.inf)
+        from scipy.ndimage import convolve
+
+        r = max(1, math.ceil(max(self.p.block_size) / self.terrain.grid.cell_size))
+        yy, xx = np.mgrid[-r:r + 1, -r:r + 1]
+        disc = (xx * xx + yy * yy <= r * r).astype(float)
+        room = convolve(ok.astype(float), disc / disc.sum(), mode="constant", cval=0.0)
+        roomy = ok & (room >= ROOMY_SHARE)
+        d = np.where(roomy if roomy.any() else ok, np.hypot(lx - pt[0], ly - pt[1]), np.inf)
         k = np.unravel_index(int(np.argmin(d)), d.shape)
         log.info("lsystem: seed point is in water / vegetation, moved %.0f m", float(d[k]))
         return float(lx[k]), float(ly[k])

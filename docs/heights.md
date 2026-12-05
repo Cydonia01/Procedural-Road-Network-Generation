@@ -106,7 +106,9 @@ becomes an overpass:
   continuation at each node. The flat top is a bridge span, so the ground
   isn't levelled under it.
 - **Side roads.** Roads joining the raised stretch ramp down from the height
-  where they meet it, at the same grade, so no junction gets a step.
+  where they meet it, at the same grade, so no junction gets a step. So do
+  roads on another overpass's raised stretch, where they end at a node this
+  crossing raised higher than their own bump.
   - The lower road is never raised.
   - A node that ends a lower road and lies on a raised stretch stays down
     (logged), which can leave a step there.

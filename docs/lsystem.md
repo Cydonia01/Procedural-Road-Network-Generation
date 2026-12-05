@@ -446,7 +446,9 @@ street a highway spawned, with extra checks:
   graded away.
 
 If the seed point lies in water or vegetation, it moves to the nearest legal
-cell. Maps are sampled every half of the finest cell size.
+cell with room around it (80 % legal ground within a block length), else to
+the nearest legal cell: on a river bank the first streets would run into the
+water, and with freeways no street could start anywhere else. Maps are sampled every half of the finest cell size.
 
 | Parameter | Default | Meaning |
 |-----------|---------|---------|

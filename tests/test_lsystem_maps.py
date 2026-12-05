@@ -115,6 +115,17 @@ def test_seed_on_water_moves_to_land():
     assert all(t.sample(n.x, n.y) != WATER for n in g.nodes.values())
 
 
+def test_seed_in_a_river_moves_off_the_bank_where_streets_have_room():
+    """A seed in a 60 m river goes to land with room around it (mostly legal within a
+    block length), not to the bank (35 m from the middle), where the first streets would
+    run into the water."""
+    t = terrain(np.abs(Y - 300.0) < 30.0)
+    g = grow(MapSet(terrain=t))
+    start = g.nodes[min(g.nodes)]
+    assert abs(start.y - 300.0) > 45.0
+    assert len(g.edges) > 20
+
+
 # --- highways ---------------------------------------------------------------------------------
 
 

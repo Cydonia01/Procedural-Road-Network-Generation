@@ -269,7 +269,7 @@ def separate(graph: RoadGraph, params: GradeSeparationParams = GradeSeparationPa
         up.bridges = [(a, min(b, length)) for a, b in _merge([*up.bridges, bridge]) if min(b, length) > a]
         records.append({"upper": up.id, "lower": low.id, "point": [round(c.x, 3), round(c.y, 3)],
                         "raise": round(bump.height, 3)})
-    _spread(out, node_raise, set(line_raise) | lower_edges, protected, params.max_grade)
+    _spread(out, node_raise, lower_edges, protected, params.max_grade)
     _apply(out, line_raise, node_raise, lower_edges, params)
     out.metadata["overpasses"] = records
     out.metadata["grade_separation"] = asdict(params)
@@ -329,12 +329,16 @@ def _apply(graph: RoadGraph, line_raise: dict, node_raise: dict[int, float], low
         d = np.linspace(0.0, length, n + 2)
         dd, zz = graph.edge_profile(eid)
         z = np.interp(d, dd, zz)
+        def ramp(r: float, x: np.ndarray) -> np.ndarray:
+            return r * _smooth_drop(x / (RAMP_FACTOR * r / params.max_grade)) if r > 0 else 0 * x
+
+        # A road joining raised nodes ramps down from each end; a road on a raised line
+        # also does, since another line's crossing may have raised its end node higher
+        # than its own bumps reach there (it then had a step at the junction).
+        raise_ = np.maximum(ramp(ra, d), ramp(rb, length - d))
         if eid in line_raise:
-            raise_ = np.max([bump(start + sign * d) for bump, start, sign in line_raise[eid]], axis=0)
-        else:  # a road joining raised nodes ramps down from each end
-            def ramp(r: float, x: np.ndarray) -> np.ndarray:
-                return r * _smooth_drop(x / (RAMP_FACTOR * r / params.max_grade)) if r > 0 else 0 * x
-            raise_ = np.maximum(ramp(ra, d), ramp(rb, length - d))
+            raise_ = np.maximum(raise_, np.max([bump(start + sign * d) for bump, start, sign in line_raise[eid]],
+                                               axis=0))
         new_profiles[eid] = [round(float(v), 3) for v in (z + raise_)[1:-1]]
     for eid, profile in new_profiles.items():
         graph.edges[eid].profile = profile

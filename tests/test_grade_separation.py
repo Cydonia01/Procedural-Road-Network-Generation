@@ -160,3 +160,26 @@ def test_separated_highways_have_crossings_and_no_access():
     assert all(clearance_at(g, c) >= GradeSeparationParams().clearance - 1e-3 for c in find_crossings(g))
     OpenDriveBuilder(hd=PLAIN).build(g)
 
+
+
+def test_a_road_on_one_raised_line_ramps_to_a_node_another_crossing_raised():
+    """A highway branch north from node 2 is the raised line of its own overpass (a street
+    at y = 450) and ends at node 2, which the overpass at x = -250 raises: it ramps up to
+    node 2 instead of meeting it with a step, and no grade exceeds max_grade."""
+    g = RoadGraph(metadata={"name": "two lines"})
+    pts = {1: (-600, 0), 2: (-300, 0), 3: (0, 0), 30: (-300, 300), 31: (-300, 700),
+           10: (-250, -300), 11: (-250, -60), 12: (-250, 60), 13: (-250, 300),
+           40: (-700, 450), 41: (-400, 450), 42: (-200, 450), 43: (0, 450)}
+    for n, (x, y) in pts.items():
+        g.add_node(Node(n, float(x), float(y)))
+    edges = [(1, 2, "highway"), (2, 3, "highway"), (2, 30, "highway"), (30, 31, "highway"),
+             (10, 11, "street"), (11, 12, "street"), (12, 13, "street"),
+             (40, 41, "street"), (41, 42, "street"), (42, 43, "street")]
+    for k, (a, b, cls) in enumerate(edges, 1):
+        g.add_edge(Edge(k, a, b, cls, *((2, 2) if cls == "highway" else (1, 1))))
+    p = GradeSeparationParams()
+    out = separate(g, p)
+    assert len(out.metadata["overpasses"]) == 2
+    assert out.nodes[2].z > 3.0  # raised by the overpass 50 m away
+    for eid in out.edges:
+        assert profile_grades(out, eid).max() <= p.max_grade * 1.05, eid
