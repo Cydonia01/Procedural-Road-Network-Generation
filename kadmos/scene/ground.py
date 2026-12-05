@@ -50,6 +50,7 @@ _D = section(DEFAULTS, "ground")
 TILE = 8  # cells per side of a tile cut at once
 GRID = 1e-4  # overlay precision (snap rounding, robust) [m]
 EPS = 1e-3  # [m]
+FLAT_MARGIN = 150.0  # flat ground reaches this far beyond a map-less network's nodes [m]
 
 
 @dataclass(frozen=True)
@@ -192,6 +193,20 @@ def water_area(terrain: Optional[MapLayer], smoothing: float):
         area = _smooth(area, 0.3 * c)
     area = area.intersection(box(*_xy_bounds(terrain)))
     return None if area.is_empty else area
+
+
+def flat_elevation(graph, cell_size: float, margin: float = FLAT_MARGIN) -> MapLayer:
+    """A zero elevation map over graph's nodes plus margin: the ground of a network grown
+    without an elevation map (its roads lie at height 0)."""
+    from kadmos.maps.model import GridSpec
+
+    xs = [n.x for n in graph.nodes.values()] or [0.0]
+    ys = [n.y for n in graph.nodes.values()] or [0.0]
+    origin = (math.floor((min(xs) - margin) / cell_size) * cell_size,
+              math.floor((min(ys) - margin) / cell_size) * cell_size)
+    size = (max(xs) + margin - origin[0], max(ys) + margin - origin[1])
+    grid = GridSpec(origin, size, cell_size)
+    return MapLayer("elevation", grid, np.zeros(grid.shape, dtype=np.float32))
 
 
 def _xy_bounds(layer: MapLayer) -> tuple[float, float, float, float]:

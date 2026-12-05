@@ -178,13 +178,13 @@ def test_junction_surface_fill(tmp_path):
     assert check_hdmap(path) == []
 
 
-def test_junction_fill_in_the_scene_instead_of_patches(tmp_path):
+def test_junction_fill_in_the_scene_over_the_patches(tmp_path):
 
     from shapely.geometry import Polygon
 
     from kadmos.scene.junctions import SceneParams, junction_fill_mesh, read_fills
 
-    # The .xodr always has the patch objects; the scene draws the same areas under them.
+    # The .xodr always has the patch objects; the scene draws the same areas over them.
     path, root, sidecar, b = _build(_cross(), tmp_path)
     fills = read_fills(path.with_suffix(".roadmap.json"))
     assert len(fills) == b.fills == len(sidecar["junction_fills"]) > 0
@@ -192,12 +192,15 @@ def test_junction_fill_in_the_scene_instead_of_patches(tmp_path):
     assert check_hdmap(path) == []
     mesh = junction_fill_mesh(fills)
     area = sum(Polygon([p[:2] for p in t]).area for t in mesh.tris)
-    # each outline, reaching fill_grow in under the lanes
+    # each outline, reaching fill_grow over the lane edges
     grown = sum(Polygon([p[:2] for p in f]).buffer(SceneParams().fill_grow, join_style="mitre").area for f in fills)
     assert area == pytest.approx(grown, rel=1e-6)
     assert all(n[2] > 0.99 for n in mesh.normals)  # a flat junction: facing up
+    from kadmos.opendrive.builder import MARK_LIFT
+
     z = {round(p[2], 6) for t in mesh.tris for p in t}
-    assert max(z) <= max(p[2] for f in fills for p in f) - 0.02 + 1e-6  # under the lanes
+    plane = max(p[2] for f in fills for p in f)  # a flat junction
+    assert min(z) >= plane + MARK_LIFT + 0.02  # over the patches (MARK_LIFT above the plane), no z-fighting
 
 
 def test_hd_off_unchanged_by_b8(tmp_path):

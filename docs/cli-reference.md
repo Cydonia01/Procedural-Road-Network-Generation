@@ -158,8 +158,8 @@ Takes every `generate` option. It writes `PREFIX.json`, `.png`, `.xodr` and
 each stage. Default prefix: `<name>[_<preset>]_s<seed>`.
 
 By default it also draws the lane plot (`PREFIX_hd.png`, HD maps only),
-writes the buildings and, when there is an elevation map, the ground
-(`PREFIX_scene.osgt`; without one `PREFIX_buildings.osgt`), and runs the
+writes the ground (flat without an elevation map) and the buildings
+(`PREFIX_scene.osgt`; with `--no-ground` `PREFIX_buildings.osgt`), and runs the
 drive-check. The config section `pipeline:` (`buildings`, `ground`,
 `lane_plot`, `drive_check`, all `true`; `gltf`, `false`) sets these
 defaults, and each has a `--x` / `--no-x` switch below. These three read only the built `.xodr` and the
@@ -181,7 +181,7 @@ the stage summary at the end gathers their checks.
 | `--map-set KIND.KEY=VALUE` | Override one map parameter, e.g. `--map-set terrain.rivers=2`. Repeatable |
 | `--map-file KIND=FILE.npz` | Load one kind from a file; wins over a generator for that kind |
 | `--buildings`, `--no-buildings` | Buildings ([scene](scene.md)): in `PREFIX_scene.osgt` with the ground, else in `PREFIX_buildings.osgt` (default `pipeline.buildings`, on) |
-| `--ground`, `--no-ground` | `PREFIX_scene.osgt`: the ground cut around the roads and bridges, plus the buildings (default `pipeline.ground`, on when there is an elevation map; asking `--ground` without one is an error) |
+| `--ground`, `--no-ground` | `PREFIX_scene.osgt`: the ground cut around the roads and bridges, plus the buildings (default `pipeline.ground`, on; flat at height 0 without an elevation map) |
 | `--gltf`, `--no-gltf` | `PREFIX.glb` for Blender: the lanes, marks, signs and lights of the built `.xodr`, the junction fills, and the ground, structures and buildings of the scene ([Blender export](scene.md#blender-export-glb)) (default `pipeline.gltf`, off) |
 | `--cars N` | With `--gltf`: N cars driving through the `.glb`, animated ([cars](scene.md#cars)) (default `traffic.cars`, 0) |
 | `--drive-check`, `--no-drive-check` | Run [drive-check](#drive-check), if there are no errors so far (default `pipeline.drive_check`, on) |

@@ -17,8 +17,8 @@ python -m cli view out/<hash>/hills.xodr --scenegraph out/<hash>/hills_scene.osg
 
 | Run | Writes | Contents |
 |--------|--------|----------|
-| `pipeline` with an elevation map | `PREFIX_scene.osgt` | Ground and bridges, plus the buildings (`--no-buildings` leaves them out) |
-| `pipeline` without one, or with `--no-ground` | `PREFIX_buildings.osgt` | Buildings only (`--no-buildings`: no scene) |
+| `pipeline` | `PREFIX_scene.osgt` | Ground (flat at height 0 without an elevation map) and bridges, plus the buildings (`--no-buildings` leaves them out) |
+| `pipeline --no-ground` | `PREFIX_buildings.osgt` | Buildings only (`--no-buildings`: no scene) |
 | `ground` command | `scene.osgt` | The same, from map files and a built `.xodr` ([CLI](cli-reference.md#ground)) |
 | `pipeline --gltf`, `export-gltf` | `PREFIX.glb` | The same scene with our own road mesh, for Blender ([below](#blender-export-glb)) |
 
@@ -34,6 +34,10 @@ file. `view --scenegraph` shows it with the roads.
   the elevation profile, the superelevation and any lane `<height>` (the
   generated roads have none). The strips between the edges (outside bridges)
   and the junction fills make up the footprint.
+- **Without an elevation map** the ground is flat at height 0 (the roads'
+  height), `FLAT_MARGIN` (150 m) beyond the network's nodes, cut around the
+  roads like any other, so the sky no longer shows through gaps between
+  lanes.
 - **Mesh.** The elevation map becomes a grid every `cell_size` (20 m). A
   cell a road or the shoreline crosses is triangulated again (constrained
   Delaunay) over the part outside the roads; the other cells keep their two
@@ -79,13 +83,14 @@ them out). esmini draws a bridge as a road surface in the air.
 covers (corners no turn follows, slivers between turning lanes) are found by
 the builder and listed in the sidecar as `junction_fills`. When the pipeline
 writes a scene (ground or buildings), it draws them as flat triangles
-on the junction plane, `fill_below` (0.02 m) under the lanes and reaching
-`fill_grow` (0.05 m) in under them, since their outline is simplified by up to
+on the junction plane, `fill_lift` (0.05 m) above it and reaching
+`fill_grow` (0.10 m) over the lane edges, since their outline is simplified by up to
 5 cm. The colour is `asphalt_color` (the mean of esmini's `resources/models/asphalt.jpg`).
 `junction_fill: false` leaves them out of the scene. The `.xodr` always
 describes the same areas as `<object type="patch">` ([OpenDRIVE](opendrive.md)),
-which esmini draws on top in a plain, lighter grey; making that look match
-is open.
+0.02 m above the plane, which esmini draws in one plain olive grey whatever
+the object's `type` or `fillType`; the scene's fill lies over them, so with
+the scene (`view --scenegraph`) the junction looks like one asphalt surface.
 
 ## Buildings
 

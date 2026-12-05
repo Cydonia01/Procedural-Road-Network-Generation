@@ -461,7 +461,7 @@ def cmd_pipeline(args: argparse.Namespace) -> int:
     graph, layers = generate_graph(args, reports)
     hd = hd_params(args)
     outputs(args, "elevation" in layers)
-    # The scene draws the junction surface no lane covers too (under the .xodr's patch objects).
+    # The scene draws the junction surface no lane covers too (over the .xodr's patch objects).
     fill = (args.ground or args.buildings or args.gltf) and section(args.cfg, "scene")["junction_fill"]
     if hd.enabled:
         before, graph = graph, annotate_graph(graph, layers, args.cfg)
@@ -502,7 +502,7 @@ def cmd_pipeline(args: argparse.Namespace) -> int:
 
         scene_reports: list = []
         meshes = scene_meshes(graph, layers, args.cfg, args.seed, args.buildings, hd.active_cross_section,
-                              xodr if xodr.exists() and graph.has_elevation else None,
+                              xodr if xodr.exists() and (graph.has_elevation or args.ground) else None,
                               junction_fills(xodr, fill), scene_reports, na, tree, evals, ground=args.ground)
         if args.ground or args.buildings:
             scenegraph = Path(f"{prefix}_scene.osgt" if args.ground else f"{prefix}_buildings.osgt")
@@ -578,16 +578,13 @@ def _send_reports(name: str, task: Callable[[], list], send) -> None:
 
 def outputs(args: argparse.Namespace, elevation: bool) -> None:
     """Resolve the pipeline's --[no-]drive-check, --lane-plot, --buildings, --gltf and --ground
-    against the pipeline section of the config. A default ground needs an elevation map
-    (else it is left out); an asked-for one without it is an error."""
+    against the pipeline section of the config. Without an elevation map the ground is flat."""
     on = section(args.cfg, "pipeline")
     for name in ("drive_check", "lane_plot", "buildings", "gltf"):
         if getattr(args, name) is None:
             setattr(args, name, bool(on[name]))
-    if args.ground and not elevation:
-        raise SystemExit("error: --ground needs an elevation map (--maps, --elevation or --map-file)")
     if args.ground is None:
-        args.ground = bool(on["ground"]) and elevation
+        args.ground = bool(on["ground"])
 
 
 def junction_fills(xodr: Path, on: bool) -> list:
@@ -626,7 +623,11 @@ def scene_meshes(graph: RoadGraph, layers: dict[str, MapLayer], cfg: dict, seed:
     from kadmos.scene.structures import StructureParams, structure_mesh
     from kadmos.scene.surface import read_surfaces
 
+    from kadmos.scene.ground import flat_elevation
+
     elevation, terrain = layers.get("elevation"), layers.get("terrain")
+    if ground and elevation is None and not graph.has_elevation:  # flat ground under a flat network
+        elevation = flat_elevation(graph, GroundParams(**section(cfg, "ground")).cell_size)
     meshes = fill_meshes(fills or [], cfg)
     with timed("scene"):
         if ground and elevation is not None:

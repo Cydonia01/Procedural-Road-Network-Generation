@@ -395,10 +395,19 @@ def test_cli_drape_and_ground_commands(tmp_path, caplog):
         main(["drape", str(prefix.with_suffix(".json")), files[0]])
 
 
-def test_cli_ground_needs_an_elevation_map(tmp_path):
-    with pytest.raises(SystemExit, match="--ground needs an elevation map"):
-        main(["pipeline", "lsystem", *grid_cli(2, 2), *ON_MAPS, "--ground",
-              "-o", str(tmp_path / "n")])
+def test_flat_elevation_covers_the_network_at_height_zero():
+    from kadmos.graph.model import Node, RoadGraph
+    from kadmos.scene.ground import FLAT_MARGIN, flat_elevation
+
+    g = RoadGraph()
+    g.add_node(Node(1, 100.0, 50.0))
+    g.add_node(Node(2, 900.0, 650.0))
+    layer = flat_elevation(g, 10.0)
+    x0, y0 = layer.grid.origin
+    assert x0 <= 100.0 - FLAT_MARGIN and y0 <= 50.0 - FLAT_MARGIN
+    assert x0 + layer.grid.size[0] >= 900.0 + FLAT_MARGIN - 1e-6
+    assert y0 + layer.grid.size[1] >= 650.0 + FLAT_MARGIN - 1e-6
+    assert not layer.data.any() and layer.kind == "elevation"
 
 
 # --- ground under the roads (stage R4) ------------------------------------------------------------

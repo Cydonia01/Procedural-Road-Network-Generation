@@ -34,17 +34,20 @@ def test_pipeline_writes_everything_by_default(tmp_path, caplog):
 
 
 @pytest.mark.pipeline_defaults
-def test_switches_turn_them_off_and_ground_needs_an_elevation_map(tmp_path, caplog):
+def test_switches_turn_them_off_and_the_ground_is_flat_without_maps(tmp_path, caplog):
     caplog.set_level(logging.INFO, logger="kadmos.cli")
     out = tmp_path / "net"
     assert main(["--no-history", "pipeline", "lsystem", *grid_cli(3, 3), *ON_MAPS, "--maps", "--no-buildings",
                  "--no-ground", "--no-lane-plot", "--no-drive-check", "-o", str(out)]) == 0
     assert not list(tmp_path.glob("net_*.osgt")) and not (tmp_path / "net_hd.png").exists()
     assert not any("movements drove through" in r.getMessage() for r in caplog.records)
-    # Without maps the default ground is left out (buildings alone); asked for, it is an error.
+    # Without maps the ground is flat, cut around the roads; --no-ground leaves buildings alone.
     flat = tmp_path / "flat"
     assert main(["--no-history", "pipeline", "lsystem", *grid_cli(3, 3), "--no-drive-check", "--no-lane-plot",
                  "-o", str(flat)]) == 0
-    assert (tmp_path / "flat_buildings.osgt").is_file() and not (tmp_path / "flat_scene.osgt").exists()
-    with pytest.raises(SystemExit, match="--ground needs an elevation map"):
-        main(["--no-history", "pipeline", "lsystem", *grid_cli(3, 3), "--ground", "-o", str(flat)])
+    scene = (tmp_path / "flat_scene.osgt").read_text()
+    assert 'Name "ground"' in scene and 'Name "buildings"' in scene
+    assert not (tmp_path / "flat_buildings.osgt").exists()
+    assert main(["--no-history", "pipeline", "lsystem", *grid_cli(3, 3), "--no-drive-check", "--no-lane-plot",
+                 "--no-ground", "-o", str(flat)]) == 0
+    assert (tmp_path / "flat_buildings.osgt").is_file()

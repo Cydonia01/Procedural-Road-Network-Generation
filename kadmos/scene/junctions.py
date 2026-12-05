@@ -2,13 +2,14 @@
 
 The OpenDRIVE builder finds them (holes in the union of a junction's lanes,
 OpenDriveBuilder.fill_areas, listed in the sidecar as "junction_fills") and
-could write them as <object type="patch">. esmini draws such outline objects
-in a plain colour, lighter than its textured lanes, so a junction looked
-patched. With a scene file the pipeline leaves the patches out and draws the
-areas here instead: flat triangles on the junction plane, ``below`` under the
-lanes (so lane edges that overlap them win), in the colour of esmini's
-asphalt texture (mean of resources/models/asphalt.jpg). Nothing in the
-simulation reads them.
+writes them as <object type="patch">, which is the junction surface in the
+.xodr. esmini draws every outline object in one plain olive grey whatever its
+type or fillType (tried), lighter than its textured lanes, so a junction
+looked patched. The scene draws the same areas a little above the patches
+(``fill_lift``), grown by ``fill_grow`` to close the gap the simplified
+outline leaves at the lane edges, in the colour of esmini's asphalt texture
+(mean of resources/models/asphalt.jpg): seen with the scene, the patches are
+hidden. Nothing in the simulation reads them.
 """
 
 from __future__ import annotations
@@ -36,12 +37,12 @@ Outline = list[tuple[float, float, float]]
 class SceneParams:
     junction_fill: bool = _D["junction_fill"]  # draw the junction surface no lane covers
     asphalt_color: tuple[float, float, float] = _D["asphalt_color"]  # RGB in [0, 1]
-    fill_below: float = _D["fill_below"]  # the fill sits this far under the lanes [m]
-    fill_grow: float = _D["fill_grow"]  # ... and reaches this far in under them [m]
+    fill_lift: float = _D["fill_lift"]  # the fill sits this far above the junction plane, over the patches [m]
+    fill_grow: float = _D["fill_grow"]  # ... and reaches this far over the lane edges [m]
 
     def __post_init__(self) -> None:
-        if self.fill_below < 0 or self.fill_grow < 0 or not all(0.0 <= c <= 1.0 for c in self.asphalt_color):
-            raise ValueError("need fill_below >= 0 and asphalt_color in [0, 1]")
+        if self.fill_lift < 0 or self.fill_grow < 0 or not all(0.0 <= c <= 1.0 for c in self.asphalt_color):
+            raise ValueError("need fill_lift, fill_grow >= 0 and asphalt_color in [0, 1]")
 
 
 def read_fills(sidecar: Union[str, Path]) -> list[Outline]:
@@ -58,7 +59,7 @@ def junction_fill_mesh(fills: list[Outline], params: SceneParams = SceneParams()
         if len(outline) < 3:
             continue
         xy = np.array([(x, y) for x, y, _ in outline])
-        z = np.array([p[2] for p in outline]) - params.fill_below
+        z = np.array([p[2] for p in outline]) + params.fill_lift
         poly = Polygon(xy)
         if not poly.is_valid:
             poly = poly.buffer(0)

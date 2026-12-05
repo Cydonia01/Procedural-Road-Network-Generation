@@ -237,14 +237,14 @@ drape:  # heights for the RoadGraph from the elevation / terrain maps (see docs/
   grade_length: 25.0       # ... measured over this distance [m]
 
 scene:  # what the scene file (.osgt) draws besides ground and buildings (kadmos/scene/junctions.py)
-  junction_fill: true       # junction surface no lane covers, in asphalt (the .xodr then has no patch objects)
+  junction_fill: true       # junction surface no lane covers, in asphalt, over the .xodr's patch objects
   asphalt_color: [0.317, 0.317, 0.317]  # mean of esmini's resources/models/asphalt.jpg
-  fill_below: 0.02          # the fill sits this far under the lanes [m]
-  fill_grow: 0.05           # ... and reaches this far in under them (its outline is simplified by 5 cm) [m]
+  fill_lift: 0.05           # the fill sits this far above the junction plane (patches: 0.02) [m]
+  fill_grow: 0.10           # ... and reaches this far over the lane edges (its outline is simplified by 5 cm) [m]
 
 pipeline:  # what `pipeline` writes and checks besides the .xodr; each has a --no-... switch
   buildings: true          # buildings, in the scene file (PREFIX_scene.osgt or PREFIX_buildings.osgt)
-  ground: true             # the ground mesh, when there is an elevation map (PREFIX_scene.osgt)
+  ground: true             # the ground mesh, flat without an elevation map (PREFIX_scene.osgt)
   lane_plot: true          # the built lanes, with HD maps (PREFIX_hd.png)
   drive_check: true        # every junction movement and lane driven with esmini's RoadManager
   gltf: false              # the whole scene with our own road mesh as PREFIX.glb, for Blender
