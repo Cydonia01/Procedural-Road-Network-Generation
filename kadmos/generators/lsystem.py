@@ -205,7 +205,6 @@ class LSystemParams:
     betweenness_samples: int = _D["betweenness_samples"]  # sampled source nodes; 0 = exact
     # Lanes from demand: the busiest arterials and collectors (betweenness x population) get more lanes.
     demand_lanes: bool = _D["demand_lanes"]
-    busy_major_lanes: tuple[int, int] = _D["busy_major_lanes"]  # the busiest arterials
     busy_collector_lanes: tuple[int, int] = _D["busy_collector_lanes"]  # the busiest collectors
     busy_share: float = _D["busy_share"]  # share of each level's length that is busy
     # --- width-aware growth (stage R2) ----------------------------------------------------
@@ -311,7 +310,7 @@ class LSystemParams:
         if not 0.0 < self.stroke_max_deflection_deg < 90.0 or self.betweenness_samples < 0:
             raise ValueError("need stroke_max_deflection_deg in (0, 90) and betweenness_samples >= 0")
         for lanes in (self.major_lanes, self.minor_lanes, self.collector_lanes, self.highway_lanes,
-                      self.ring_lanes, self.busy_major_lanes, self.busy_collector_lanes):
+                      self.ring_lanes, self.busy_collector_lanes):
             if len(lanes) != 2 or min(lanes) < 0 or sum(lanes) < 1:
                 raise ValueError(f"invalid lane counts {lanes}")
         if min(self.lane_width, self.minor_lane_width, self.highway_lane_width,
@@ -1571,8 +1570,7 @@ def hierarchy_params(p: LSystemParams) -> HierarchyParams:
     """Stroke hierarchy settings of an lsystem: arterials and collectors are avenues."""
     busy = p.demand_lanes
     return HierarchyParams(
-        levels={ARTERIAL: Level("avenue", p.major_lanes, p.major_speed, p.lane_width,
-                                p.busy_major_lanes if busy else None),
+        levels={ARTERIAL: Level("avenue", p.major_lanes, p.major_speed, p.lane_width),
                 COLLECTOR: Level("avenue", p.collector_lanes, p.collector_speed, p.lane_width,
                                  p.busy_collector_lanes if busy else None),
                 LOCAL: Level("street", p.minor_lanes, p.minor_speed, p.minor_lane_width)},

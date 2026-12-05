@@ -222,11 +222,12 @@ def test_one_way_edges_of_a_busy_stroke_keep_the_level_lanes():
 
 
 def test_lsystem_demand_lanes_on_maps():
-    """On the city's maps, busy arterials have 3 + 3 lanes and busy collectors 2 + 2;
+    """On the city's maps, busy collectors have 2 + 2 lanes and no avenue more than 2 + 2;
     lanes still change only where strokes meet; off leaves the network as it was."""
     g = grown("city", 1, maps=True, demand_lanes=True)
     lanes = {(e.road_class, e.lanes_forward, e.lanes_backward) for e in g.edges.values()}
-    assert {("avenue", 3, 3), ("avenue", 2, 2), ("avenue", 1, 1)} <= lanes
+    assert {("avenue", 2, 2), ("avenue", 1, 1)} <= lanes
+    assert max(e.total_lanes for e in g.edges.values() if e.road_class == "avenue") <= 4
     two_way_avenues = [e for e in g.edges.values() if e.road_class == "avenue" and not e.is_one_way]
     assert any(e.total_lanes == 4 and e.speed_limit == LSystemParams().collector_speed
                for e in two_way_avenues)  # busy collector

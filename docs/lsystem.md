@@ -118,12 +118,12 @@ A road's lanes follow the job it does in the network (`kadmos/generators/hierarc
    `collector_share` more; the rest are **local** roads. Highways and the
    ring road keep their own lanes and take no part.
 4. **Lanes from demand** (`demand_lanes`, on in the `city` and `mixed_city`
-   presets). Within arterials, and within collectors, strokes are sorted by
+   presets). Within collectors, strokes are sorted by
    demand: the length-weighted mean over their edges of betweenness ×
    population density (sampled on the population map; betweenness alone
-   without one). The busiest get `busy_major_lanes` (arterials) or
-   `busy_collector_lanes` (collectors) until they hold `busy_share` of their
-   level's length. Demand changes lanes only, not the class.
+   without one). The busiest get `busy_collector_lanes` until they hold
+   `busy_share` of the collectors' length. Demand changes lanes only, not the
+   class; arterials keep 2 + 2 (3 + 3 main roads looked too wide).
 
 Every edge of a stroke gets its class, lanes, lane width and speed, so lane
 counts change only at junctions with three or more roads. Arterials and
@@ -135,7 +135,7 @@ arterials (2 + 2) get a 2 m median, highways (3 + 3, wider lanes) a 3 m one
 | Level | Class | Lanes | Lane width | Speed |
 |-------|-------|-------|------------|-------|
 | Highway (fixed) | `highway` | 3 + 3 | 3.75 m | 80 km/h, freeways 100 km/h |
-| Arterial, ring road | `avenue` | 2 + 2 (busiest 3 + 3) | 3.5 m | 50 km/h |
+| Arterial, ring road | `avenue` | 2 + 2 | 3.5 m | 50 km/h |
 | Collector | `avenue` | 1 + 1 (busiest 2 + 2) | 3.5 m | 45 km/h |
 | Local | `street` | 1 + 1 | 3.0 m | 40 km/h |
 
@@ -153,8 +153,8 @@ the stroke.
 | `arterial_share`, `collector_share` | 0.15, 0.25 | Shares of the road length |
 | `betweenness_samples` | 200 | Sampled source nodes; 0 = exact |
 | `demand_lanes` | false | Lanes from demand (step 4) |
-| `busy_major_lanes`, `busy_collector_lanes` | (3, 3), (2, 2) | Lanes of the busiest arterials, collectors |
-| `busy_share` | 0.3 | Share of each level's length that is busy |
+| `busy_collector_lanes` | (2, 2) | Lanes of the busiest collectors |
+| `busy_share` | 0.3 | Share of the collectors' length that is busy |
 
 ## Grids
 
