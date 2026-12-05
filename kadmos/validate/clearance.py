@@ -24,7 +24,7 @@ from typing import Optional, Union
 
 import numpy as np
 from lxml import etree
-from shapely.geometry import LineString, Polygon
+from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 from shapely.strtree import STRtree
 
@@ -119,16 +119,24 @@ def check_body_overlaps_tree(tree: etree._ElementTree, min_area: float = 1.0,
         overlap = bodies[i].intersection(bodies[j])
         if overlap.area <= min_area:
             continue
-        # An overpass: the two roads are min_gap apart in height over the overlap.
-        pt = overlap.representative_point()
+        # An overpass: the two roads are min_gap apart in height all over the overlap
+        # (its corners and an inner point: a road on a grade under a skewed bridge
+        # comes closest at one side).
         ea, eb = evals[a.get("id")], evals[b.get("id")]
-        sa = _project_s(ea, bodies[i], pt)
-        sb = _project_s(eb, bodies[j], pt)
-        if abs(ea.elevation(sa)[0] - eb.elevation(sb)[0]) >= min_gap - 1e-6:
+        pt = overlap.representative_point()
+        gaps = [abs(ea.elevation(_project_s(ea, bodies[i], q))[0] - eb.elevation(_project_s(eb, bodies[j], q))[0])
+                for q in [pt, *_corners(overlap)]]
+        if min(gaps) >= min_gap - 1e-6:
             continue
         errors.append(f"roads {a.get('id')} and {b.get('id')} overlap by {overlap.area:.1f} m^2 "
                       f"at ({pt.x:.1f}, {pt.y:.1f}) without a junction")
     return errors
+
+
+def _corners(geom) -> list:
+    """The outline vertices of a (multi)polygon as points."""
+    return [Point(xy) for g in getattr(geom, "geoms", [geom]) if g.geom_type == "Polygon"
+            for xy in g.exterior.coords[:-1]]
 
 
 def _project_s(road: RoadEval, body, pt) -> float:

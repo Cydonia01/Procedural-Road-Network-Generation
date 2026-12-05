@@ -179,7 +179,8 @@ to a street that grew past it later.
 **Road bodies** (`check_body_overlaps`). The driving lanes of two normal
 roads must not overlap by more than 1 m² unless the roads meet: one links to
 the other, or both end at the same junction (its trims separate them), or one
-passes over the other with the clearance above between them. Overlaps are
+passes over the other with the clearance above between them, at every corner
+of the overlap and inside it. Overlaps are
 logged as warnings: they are the generator's layout, not a broken file.
 
 ### HD-map content

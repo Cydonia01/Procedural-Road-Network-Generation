@@ -4,8 +4,8 @@ A RoadGraph is planar except where a generator lets two roads cross without a
 shared node (lsystem's highway_crossings: separated). For each such crossing
 the higher road class goes over (highway > avenue > street; the lower edge id
 on a tie): it is raised by a smooth bump so that it clears the lower road by
-`clearance` (vertical clearance plus deck), with ramps no steeper than
-`max_grade` and a flat top `flat_margin` beyond the lower road's edges, which
+`clearance` (vertical clearance plus deck) over the whole crossing footprint,
+with ramps no steeper than `max_grade` and a flat top `flat_margin` beyond the lower road's edges, which
 becomes a bridge span (Edge.bridges, so the ground is not levelled under it).
 
 The bump follows the upper road along the graph: from the crossing edge on
@@ -55,6 +55,7 @@ CONTINUATION_DEG = 45.0  # a road continues through a node into an edge at most 
 RAMP_FACTOR = 1.5  # a smoothstep of height H over length L climbs at most 1.5 H / L
 LINE_STEP = 2.0  # [m] between the points of a fitted road's polyline
 MIN_SIN = 0.3  # skew factor cap: crossings flatter than ~17 deg get no wider top
+FOOTPRINT_SAMPLES = 9  # heights sampled across each road's width at a crossing
 
 
 @dataclass(frozen=True)
@@ -149,6 +150,20 @@ def _height(graph: RoadGraph, eid: int, d: float) -> float:
     return float(np.interp(d, dd, zz))
 
 
+def footprint_gap(graph: RoadGraph, c: Crossing, up_half: float, low_half: float, clearance: float) -> float:
+    """Raise [m] the upper road needs so that it clears the lower one by clearance over
+    the whole crossing, not only where the centre lines cross: the lower road's highest
+    point under the upper road's width against the upper road's lowest point over the
+    lower road's width (each width stretched by the skew, 1 / sin of the crossing angle).
+    A lower road climbing under a skewed bridge would otherwise lose clearance at one side."""
+    skew = 1.0 / max(c.sin, MIN_SIN)
+    under = np.linspace(c.d_lower - up_half * skew, c.d_lower + up_half * skew, FOOTPRINT_SAMPLES)
+    over = np.linspace(c.d_upper - low_half * skew, c.d_upper + low_half * skew, FOOTPRINT_SAMPLES)
+    lower_top = max(_height(graph, c.lower, float(d)) for d in under)
+    upper_low = min(_height(graph, c.upper, float(d)) for d in over)
+    return lower_top + clearance - upper_low
+
+
 def _smooth_drop(x: np.ndarray) -> np.ndarray:
     """1 at x <= 0, 0 at x >= 1, a smoothstep in between."""
     t = np.clip(x, 0.0, 1.0)
@@ -232,8 +247,9 @@ def separate(graph: RoadGraph, params: GradeSeparationParams = GradeSeparationPa
     records = []
     for c in crossings:
         up, low = out.edges[c.upper], out.edges[c.lower]
-        gap = _height(out, c.lower, c.d_lower) + params.clearance - _height(out, c.upper, c.d_upper)
         width = half_width(low) if cross_section is None else outer_half_width(low, cross_section, low.id in loops)
+        up_width = half_width(up) if cross_section is None else outer_half_width(up, cross_section, up.id in loops)
+        gap = footprint_gap(out, c, up_width, width, params.clearance)
         flat = width / max(c.sin, MIN_SIN) + params.flat_margin
         bump = _Bump(max(0.0, gap), flat, params.max_grade)
         for eid, (start, sign) in _walk_line(out, c, bump.reach).items():

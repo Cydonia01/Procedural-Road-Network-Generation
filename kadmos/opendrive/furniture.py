@@ -294,10 +294,12 @@ class RoadSide:
     def place(self, code: str, s: float, z: float = 2.0, subtype: str = "-1",
               value: Optional[int] = None) -> SignalRecord:
         """A sign at s (kept END_KEEP from the road ends) on the right of this direction,
-        valid for its driving lanes there."""
+        valid for its driving lanes there (not a lane that has tapered to nothing: at a lane
+        section boundary that lane ends and the next section has none)."""
         s = min(max(s, END_KEEP), self.length - END_KEEP)
         side = -self.direction
-        ids = [lid for lid, kind, *_ in self.lanes_at(s) if kind == "driving" and (lid > 0) == (side > 0)]
+        ids = [lid for lid, kind, t0, t1 in self.lanes_at(s)
+               if kind == "driving" and (lid > 0) == (side > 0) and abs(t1 - t0) > 1e-6]
         validity = (min(ids, key=abs), max(ids, key=abs))
         return SignalRecord(self.road, s, side * (carriageway_edge(self.lanes_at, side)(s) + SIGN_OFFSET),
                             "+" if self.direction > 0 else "-", code, validity, -1, z, subtype=subtype, value=value)

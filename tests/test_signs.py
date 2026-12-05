@@ -101,6 +101,20 @@ def test_speed_signs_follow_the_posted_speed():
     assert kmh(22.2) == 80 and kmh(13.9) == 50 and kmh(9.0) == 30
 
 
+def test_a_sign_where_an_added_lane_ends_is_not_valid_for_it():
+    """At s = 200 an added outer lane has tapered to nothing (the next lane section has
+    none): a speed sign placed there names only the lanes that go on."""
+    def lanes(s: float) -> list:
+        w = 3.5 if s < 200.0 else 0.0
+        return [(-1, "driving", 0.0, -3.5), (-2, "driving", -3.5, -3.5 - w),
+                (1, "driving", 0.0, 3.5), (2, "driving", 3.5, 3.5 + w)]
+    profile = [(0.0, 13.9), (200.0, 22.2)]
+    fwd = speed_signs(RoadSide(1, 1, 400.0, lanes, False), profile, lambda s: 22.2)
+    assert [(r.s, r.validity) for r in fwd] == [(200.0, (-1, -1))]
+    back = speed_signs(RoadSide(1, -1, 400.0, lanes, False), profile, lambda s: 22.2)
+    assert [(r.s, r.validity) for r in back] == [(200.0, (1, 1))]
+
+
 def test_curve_warnings_precede_advisory_corners():
     lanes = lambda s: [(-1, "driving", 0.0, -3.5), (1, "driving", 0.0, 3.5)]
     corners = [(300.0, 340.0, math.radians(60), 8.0), (700.0, 740.0, -math.radians(60), 8.0),

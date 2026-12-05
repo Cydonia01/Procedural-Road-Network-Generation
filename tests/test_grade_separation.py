@@ -12,6 +12,7 @@ from kadmos.geometry.grade_separation import (
     GradeSeparationParams,
     clearance_at,
     find_crossings,
+    footprint_gap,
     separate,
 )
 from kadmos.graph.io import graph_to_dict, load_json, save_json
@@ -52,6 +53,23 @@ def test_find_crossings_puts_the_higher_class_on_top():
     assert (c.upper, c.lower) == (2, 6)  # highway edge 2-3 over street 11-12
     assert (c.x, c.y) == pytest.approx((-100.0, 0.0))
     assert c.d_upper == pytest.approx(200.0) and c.d_lower == pytest.approx(60.0)
+
+
+def test_a_street_climbing_under_the_bridge_keeps_clearance_at_both_sides():
+    """The street under the highway climbs 10 %: the raise is sized for its high side
+    under the highway's far edge, not only for the centre-line crossing."""
+    g = crossing_graph()
+    for n, z in ((11, 0.0), (12, 12.0)):  # 12 m over the 120 m edge 11-12
+        g.nodes[n].z = z
+    (c,) = find_crossings(g)
+    p = GradeSeparationParams()
+    half = 3.5 * 2  # the highway's half width (2 + 2 lanes of 3.5 m) [m]
+    assert footprint_gap(g, c, half, 3.0, p.clearance) == pytest.approx(6.0 + p.clearance + 0.1 * half, abs=0.05)
+    out = separate(g, p)
+    (c2,) = find_crossings(out)
+    lower_high = float(np.interp(c2.d_lower + half, *out.edge_profile(c2.lower)))
+    upper = float(np.interp(c2.d_upper, *out.edge_profile(c2.upper)))
+    assert upper - lower_high >= p.clearance - 0.05
 
 
 def test_separate_raises_the_upper_road_smoothly():

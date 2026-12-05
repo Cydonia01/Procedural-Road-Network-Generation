@@ -94,7 +94,11 @@ becomes an overpass:
   straight edges, but placed where the *fitted* roads cross, since a curve
   can move a crossing tens of metres.
 - **How high.** `clearance` (6 m: 5 m clearance plus a 1 m deck) above the
-  lower road, from the heights already in the graph.
+  lower road, from the heights already in the graph, over the whole crossing:
+  the lower road's highest point under the upper road's width against the
+  upper road's lowest point over the lower road's width (widths / sin of the
+  crossing angle), so a road climbing under a skewed bridge keeps the
+  clearance at its high side.
 - **The bump.** A flat top over the lower road (its half width, median
   included with HD maps, / sin of the crossing angle, plus `flat_margin`,
   5 m). Then smoothstep ramps no steeper
