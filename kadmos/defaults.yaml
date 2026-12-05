@@ -301,6 +301,7 @@ structures:  # bridge decks and piers in the scene (kadmos/scene/structures.py)
 
 opendrive:
   junction_margin: 2.0  # extra clearance between junction center region and roads [m]
+  lane_bulge: 0.2       # connecting lanes widen by this mid-way (0 at both ends), so side-by-side ones overlap [m]
   u_turns: false        # U-turn movements at junctions where the road is wide enough
   u_turn_radius: 5.0    # tightest U-turn [m]: in and out lane centres at least 2x this apart
 

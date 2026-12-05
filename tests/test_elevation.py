@@ -320,7 +320,10 @@ def test_ground_is_cut_around_the_roads(tmp_path):
     rim = shapely.dwithin(footprint.boundary, shapely.points(mesh.vertices[:, :2]), p.under_road + 0.01)
     assert rim.sum() > 100
     assert np.all(d[rim] <= p.under_road + 1.0)  # within a sample spacing of the edge
-    assert np.allclose(mesh.vertices[rim, 2], surfaces.edges[j[rim], 2] - p.below_road, atol=0.05)
+    # ... at its height less below_road, measured at the nearest edge sample (up to 1 m
+    # away on a road climbing up to 7 %)
+    dev = np.abs(mesh.vertices[rim, 2] - (surfaces.edges[j[rim], 2] - p.below_road))
+    assert np.all(dev <= 0.02 + 0.07 * d[rim])
     # The ground covers the map's area apart from the roads (and bridges, under which it stays).
     area = cross.sum() / 2
     inner = footprint.buffer(-p.under_road, quad_segs=2).area

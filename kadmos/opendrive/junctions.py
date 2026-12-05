@@ -70,10 +70,11 @@ _D = {k: v for k, v in section(DEFAULTS, "opendrive").items() if k != "junction_
 class JunctionParams:
     u_turns: bool = _D["u_turns"]  # U-turn movements where the road is wide enough
     u_turn_radius: float = _D["u_turn_radius"]  # [m] tightest U-turn: lane centres 2x this apart
+    lane_bulge: float = _D["lane_bulge"]  # [m] a connecting lane is this much wider mid-way (0 at its ends)
 
     def __post_init__(self) -> None:
-        if self.u_turn_radius <= 0:
-            raise ValueError("u_turn_radius must be positive")
+        if self.u_turn_radius <= 0 or self.lane_bulge < 0:
+            raise ValueError("u_turn_radius must be positive and lane_bulge >= 0")
 
 # |heading change| below this counts as straight.
 STRAIGHT_THRESHOLD = math.pi / 4
@@ -372,7 +373,7 @@ def build_junction(
     built = []
     for m in movements:
         a, b = by_edge[m.from_edge], by_edge[m.to_edge]
-        road, path = _connecting_road(m, a, b, plane)
+        road, path = _connecting_road(m, a, b, plane, params.lane_bulge)
         kind = path.kind
         if paths is not None:
             ss = np.linspace(0.0, path.length, max(2, int(np.ceil(path.length / PATH_STEP)) + 1))
@@ -389,8 +390,12 @@ def build_junction(
 PATH_STEP = 1.0  # sampling of a turn path handed out for right of way [m]
 
 
-def _connecting_road(m: Movement, a: RoadEnd, b: RoadEnd,
-                     plane: Optional[JunctionPlane] = None) -> tuple[xodr.Road, TurnPath]:
+def _connecting_road(m: Movement, a: RoadEnd, b: RoadEnd, plane: Optional[JunctionPlane] = None,
+                     bulge: float = 0.0) -> tuple[xodr.Road, TurnPath]:
+    """The connecting road of movement m from a to b. Its lane widens from a's lane width
+    to b's, plus bulge [m] mid-way (4 bulge s (L - s) / L^2, half on each side): side by side
+    connecting lanes are fitted separately and drift apart by a few cm between their
+    shared end points; the bulge makes them overlap there instead of leaving a gap."""
     path = turn_path(a.lane_pose(m.from_lane, incoming=True), b.lane_pose(m.to_lane, incoming=False))
     planview = xodr.PlanView()
     for geometry, pose in path.geometries:
@@ -399,15 +404,16 @@ def _connecting_road(m: Movement, a: RoadEnd, b: RoadEnd,
 
     w0, w1 = a.lane_width, b.lane_width
     dw = (w1 - w0) / length
+    k = 4.0 * bulge / length  # width w0 + dw s + k s - k s^2 / L
     center = xodr.Lane()
     section = xodr.LaneSection(0, center)
-    lane = xodr.Lane(xodr.LaneType.driving, a=w0, b=dw)
+    lane = xodr.Lane(xodr.LaneType.driving, a=w0, b=dw + k, c=-k / length)
     lane.add_link("predecessor", m.from_lane)
     lane.add_link("successor", m.to_lane)
     section.add_right_lane(lane)
     lanes = xodr.Lanes()
     lanes.add_lanesection(section)
-    lanes.add_laneoffset(xodr.LaneOffset(0, w0 / 2, dw / 2))
+    lanes.add_laneoffset(xodr.LaneOffset(0, w0 / 2, (dw + k) / 2, -k / length / 2))
 
     road = xodr.Road(
         m.connecting_road,

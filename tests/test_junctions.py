@@ -8,7 +8,7 @@ import pytest
 from lxml import etree
 
 from cli import main
-from kadmos.geometry.junction_space import Arm, junction_trims
+from kadmos.geometry.junction_space import MIN_TURN_RADIUS, Arm, junction_trims
 from kadmos.geometry.planar import Pose, hermite_poly3, wrap_angle
 from kadmos.graph.io import load_json
 from kadmos.opendrive.builder import OpenDriveBuilder
@@ -79,13 +79,25 @@ def test_continuation_pairs():
 def test_junction_trims_right_angles_use_widest_road():
     # 2+2 avenue (7 m each side) crossing a 1+1 street (3 m) at 90 degrees.
     arms = [Arm(1, 0.0, 7, 7), Arm(2, math.pi / 2, 3, 3), Arm(3, math.pi, 7, 7), Arm(4, -math.pi / 2, 3, 3)]
-    assert junction_trims(arms, 2.0) == {k: pytest.approx(9.0) for k in (1, 2, 3, 4)}
+    assert junction_trims(arms, 2.0, 0.0) == {k: pytest.approx(9.0) for k in (1, 2, 3, 4)}
+
+
+def test_junction_trims_leave_room_for_a_right_turn():
+    """Two 1+1 streets (3 m lanes) at 90 deg: the outer lane centres cross 1.5 m out, and a
+    right turn of radius R needs 2 R tan 45 deg = 2 R beyond that; corners sharper than
+    60 deg get none (it would grow without bound)."""
+    arms = [Arm(k, h, 3, 3) for k, h in enumerate((0.0, math.pi / 2, math.pi, -math.pi / 2), 1)]
+    r = MIN_TURN_RADIUS
+    assert junction_trims(arms, 2.0) == {k: pytest.approx(1.5 + 2 * r) for k in (1, 2, 3, 4)}
+    assert junction_trims(arms, 2.0, 0.0) == {k: pytest.approx(3.0 + 2.0) for k in (1, 2, 3, 4)}
+    acute = [Arm(1, 0.0, 3, 3), Arm(2, math.radians(40), 3, 3), Arm(3, math.pi, 3, 3)]
+    assert junction_trims(acute, 2.0)[2] == pytest.approx(junction_trims(acute, 2.0, 0.0)[2])
 
 
 def test_junction_trims_acute_angle():
     # A 3.5 m street 30 degrees from an avenue arm: their facing edges cross far out.
     arms = [Arm(1, 0.0, 7, 7), Arm(2, math.radians(30), 3.5, 3.5), Arm(3, math.pi, 7, 7)]
-    trims = junction_trims(arms, 2.0)
+    trims = junction_trims(arms, 2.0, 0.0)
     theta = math.radians(30)
     assert trims[1] == pytest.approx((3.5 + 7 * math.cos(theta)) / math.sin(theta) + 2.0)
     assert trims[2] == pytest.approx((7 + 3.5 * math.cos(theta)) / math.sin(theta) + 2.0)
@@ -99,7 +111,7 @@ def test_junction_trims_near_straight_arms_of_different_widths(narrow_deg, wide_
     # but behind the wide arm's start, so the surfaces never overlap there.
     arms = [Arm(1, math.radians(narrow_deg), 3.5, 3.5), Arm(2, math.radians(wide_deg), 7, 7),
             Arm(3, math.radians(wide_deg + 80), 7, 7)]
-    trims = junction_trims(arms, 2.0)
+    trims = junction_trims(arms, 2.0, 0.0)
     assert trims[1] == pytest.approx(9.0)
     assert max(trims.values()) < 30.0
 
@@ -246,8 +258,10 @@ def test_roads_trimmed_to_junction_boundary(tmp_path):
     _, path = build("single_4way", tmp_path)
     root = etree.parse(str(path)).getroot()
     for road in root.findall("road[@junction='-1']"):
-        # 80 m arm minus (1 lane * 3.5 m + 2 m margin).
-        assert float(road.get("length")) == pytest.approx(74.5)
+        # 80 m arm minus room for the right turn: its lane centre 2 m out (3.5 m lanes),
+        # plus 2 R tan 45 deg for a radius of at least MIN_TURN_RADIUS (more than the old
+        # 1 lane * 3.5 m + 2 m margin).
+        assert float(road.get("length")) == pytest.approx(80.0 - 2.0 - 2 * MIN_TURN_RADIUS)
 
 
 def test_custom_margin(tmp_path):
@@ -450,3 +464,47 @@ def test_esmini_drives_long_connecting_roads(tmp_path):
     assert max(lengths[m.connecting_road] for m in builder.movements) > 60.0 - APPROACH
     results = drive_movements(path)
     assert [r.describe() for r in results if not r.ok] == []
+
+
+def test_connecting_lanes_bulge_mid_way_and_keep_their_centre(tmp_path):
+    """A connecting lane is lane_bulge wider at its middle and as wide as its roads' lanes at
+    both ends; half the bulge goes into the lane offset, so the lane centre stays on the
+    reference line (the drive path) and the lane grows on both sides."""
+    from kadmos.opendrive.junctions import JunctionParams
+
+    bulge = JunctionParams().lane_bulge
+    assert bulge > 0
+    _, path = build("single_4way", tmp_path)
+    root = etree.parse(str(path)).getroot()
+    for road in root.findall("road"):
+        if road.get("junction") == "-1":
+            continue
+        length = float(road.get("length"))
+        w = road.find("lanes/laneSection/right/lane/width")
+        o = road.find("lanes/laneOffset")
+
+        def poly(el, s):
+            return sum(float(el.get(k)) * s ** n for n, k in enumerate("abcd"))
+
+        assert poly(w, 0.0) == pytest.approx(3.5) and poly(w, length) == pytest.approx(3.5, abs=1e-6)
+        assert poly(w, length / 2) == pytest.approx(3.5 + bulge, abs=1e-6)
+        for s in (0.0, length / 3, length / 2, length):
+            assert poly(o, s) == pytest.approx(poly(w, s) / 2, abs=1e-9)
+
+
+def test_road_lengths_a_hair_above_a_whole_metre_are_snapped_for_esmini():
+    """esmini 3.9 hangs building the model of a 13.00000127 m road: such lengths snap down
+    to the whole metre, the last geometry giving up the same; others stay."""
+    import xml.etree.ElementTree as ET
+
+    from kadmos.opendrive.builder import esmini_safe_lengths
+
+    root = ET.fromstring('<OpenDRIVE>'
+                         '<road id="1" length="13.00000127"><planView><geometry s="0" length="5.0"/>'
+                         '<geometry s="5.0" length="8.00000127"/></planView></road>'
+                         '<road id="2" length="12.99999873"><planView><geometry length="12.99999873"/></planView></road>'
+                         '<road id="3" length="4.0002"><planView><geometry length="4.0002"/></planView></road>'
+                         '</OpenDRIVE>')
+    assert esmini_safe_lengths(root) == 1
+    assert [r.get("length") for r in root.iter("road")] == ["13.0", "12.99999873", "4.0002"]
+    assert [float(g.get("length")) for g in root.iter("geometry")][:2] == [5.0, pytest.approx(8.0, abs=1e-12)]

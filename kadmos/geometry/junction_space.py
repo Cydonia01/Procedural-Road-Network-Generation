@@ -22,7 +22,10 @@ from kadmos.geometry.cross_section import (
 from kadmos.graph.model import Edge, RoadGraph
 
 DEFAULT_MARGIN = DEFAULTS["opendrive"]["junction_margin"]  # [m]
+MIN_TURN_RADIUS = 2.5  # tightest right-turn lane centre: the inner lane edge (half a lane in) must not fold [m]
 MIN_ARM_ANGLE_DEG = 10.0  # roads meeting at a sharper angle cannot be separated sensibly
+TURN_MIN_CORNER_DEG = 60.0  # corners sharper than this get no turn-radius room (it would grow without bound)
+LANE_HALF = 1.5  # outer lane centre this far inside the road edge (half the narrowest lane) [m]
 
 
 @dataclass(frozen=True)
@@ -35,7 +38,7 @@ class Arm:
     right: float  # road width on the clockwise side [m]
 
 
-def junction_trims(arms: list[Arm], margin: float) -> dict[int, float]:
+def junction_trims(arms: list[Arm], margin: float, turn_radius: float = MIN_TURN_RADIUS) -> dict[int, float]:
     """Distance from the node at which each arm's road must stop.
 
     Baseline: the widest half road at the node, as for right-angle junctions.
@@ -51,6 +54,12 @@ def junction_trims(arms: list[Arm], margin: float) -> dict[int, float]:
     Near-straight arms of different widths (theta close to pi) would
     otherwise get a trim of about (b - a) / sin theta, hundreds of meters.
 
+    Right turns: around a corner of theta >= TURN_MIN_CORNER_DEG, the right turn joins
+    the two outer lane centres (LANE_HALF inside the facing edges), which cross at d1', d2'.
+    The connecting road (spirals only) turning by pi - theta needs about
+    2 R tan((pi - theta) / 2) of tangent beyond that crossing for its sharpest radius to
+    stay at least R = turn_radius; with less, its inner lane edge folds back on itself.
+
     Raises ValueError for arms closer than MIN_ARM_ANGLE_DEG.
     """
     base = max(max(arm.left, arm.right) for arm in arms)
@@ -59,10 +68,16 @@ def junction_trims(arms: list[Arm], margin: float) -> dict[int, float]:
         sin, cos = math.sin(theta), math.cos(theta)
         a, b = first.left, second.right
         d1, d2 = (b + a * cos) / sin, (a + b * cos) / sin
-        if d1 <= 0 or d2 <= 0:
-            continue  # crossing behind one arm's start: within the baseline
-        need[first.edge_id] = max(need[first.edge_id], d1)
-        need[second.edge_id] = max(need[second.edge_id], d2)
+        if d1 > 0 and d2 > 0:  # else the crossing lies behind one arm's start: within the baseline
+            need[first.edge_id] = max(need[first.edge_id], d1)
+            need[second.edge_id] = max(need[second.edge_id], d2)
+        if turn_radius > 0 and theta >= math.radians(TURN_MIN_CORNER_DEG):
+            a2, b2 = max(a - LANE_HALF, 0.0), max(b - LANE_HALF, 0.0)
+            e1, e2 = (b2 + a2 * cos) / sin, (a2 + b2 * cos) / sin
+            tangent = 2.0 * turn_radius * math.tan((math.pi - theta) / 2)
+            if e1 > 0 and e2 > 0:  # lane centres crossing behind an arm's start: no turn there
+                need[first.edge_id] = max(need[first.edge_id], e1 + tangent - margin)
+                need[second.edge_id] = max(need[second.edge_id], e2 + tangent - margin)
     return {eid: d + margin for eid, d in need.items()}
 
 

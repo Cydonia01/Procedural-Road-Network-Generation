@@ -126,6 +126,7 @@ HEADER_DATE = "1970-01-01T00:00:00"
 # the last are noise. 10 shift esmini's lane positions by under a micrometre on a 4 km
 # city (plans/2026-11-13-polish-performance.md) and make the file about 12 % smaller.
 XODR_DIGITS = 10
+ESMINI_LENGTH_SNAP = 1e-4  # geometry lengths this little above a whole metre hang esmini [m]
 DEFAULT_JUNCTION_MARGIN = DEFAULTS["opendrive"]["junction_margin"]
 
 PathLike = Union[str, Path]
@@ -146,6 +147,26 @@ def round_numbers(root: ET.Element, digits: int) -> None:
             r = float(f"{x:.{digits}g}")
             if r != x:
                 el.set(key, repr(r))
+
+
+def esmini_safe_lengths(root: ET.Element) -> int:
+    """Snap every road length a hair above a whole metre (by less than ESMINI_LENGTH_SNAP)
+    down to it, in place, taking the same off its last geometry; returns how many roads.
+    esmini 3.9 never finishes building the road model of a road such as 13.00000127 m
+    long (13.0, 13.0000001 and 13.00001 load), so odrviewer and screenshots hang; the snap
+    moves the road's end by less than 0.1 mm."""
+    n = 0
+    for road in root.iter("road"):
+        length = float(road.get("length"))
+        whole = math.floor(length)
+        cut = length - whole
+        geometries = road.findall("planView/geometry")
+        if whole > 0 and 0.0 < cut < ESMINI_LENGTH_SNAP and geometries:
+            last = geometries[-1]
+            road.set("length", repr(float(whole)))
+            last.set("length", repr(float(last.get("length")) - cut))
+            n += 1
+    return n
 
 
 def _directions(lanes_at, s: float) -> set[int]:
@@ -636,6 +657,7 @@ class OpenDriveBuilder:
         # With HD maps one space per level: indentation was a third of the file (B9);
         # with HD off the output stays as before.
         round_numbers(root, XODR_DIGITS)
+        esmini_safe_lengths(root)
         ET.indent(root, space=" " if self.hd.enabled else "    ")
         ET.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)
         sidecar = sidecar_path(path)

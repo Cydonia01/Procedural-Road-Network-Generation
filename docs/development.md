@@ -144,6 +144,10 @@ product, and `view` is the presentation.
 - **Drape has no grade limit.** lsystem keeps grades under `max_grade` while
   growing, but networks grown without maps (or with `max_grade: 0`) can get
   steep roads on hilly maps; the drape warns about them (`drape.max_grade`).
+- **Sharp right turns fold.** Around corners sharper than 60° (turns of
+  120–160°) the junction trims leave no room for a right turn of
+  `MIN_TURN_RADIUS`, which would need 12–28 m more trim; the turn's inner
+  lane edge can fold back on itself there (a few per map city).
 - **Map pipeline order.** Terrain can't see elevation; instead the `fbm`
   elevation raises hills under parks and forest (`forest_relief`).
 

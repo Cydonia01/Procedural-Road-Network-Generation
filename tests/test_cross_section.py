@@ -73,9 +73,9 @@ def _cross(theta_deg: float, width: float) -> list[Arm]:
 
 def test_trims():
     # 90 deg: the road edges cross 3.5 m out.
-    assert list(junction_trims(_cross(90, 3.5), 2.0).values()) == pytest.approx([3.5 + 2.0] * 4)
+    assert list(junction_trims(_cross(90, 3.5), 2.0, 0.0).values()) == pytest.approx([3.5 + 2.0] * 4)
     # 60 deg: the acute corners need (b + a cos 60) / sin 60
-    trims = junction_trims(_cross(60, 3.5), 2.0)
+    trims = junction_trims(_cross(60, 3.5), 2.0, 0.0)
     assert max(trims.values()) == pytest.approx((3.5 + 3.5 * 0.5) / math.sin(math.radians(60)) + 2.0)
 
 

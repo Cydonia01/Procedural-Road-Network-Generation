@@ -88,6 +88,13 @@ graph and calls it.
   - A crossing counts only if it lies on both arms (both distances positive).
     Otherwise near-straight arms of different widths would get trims of
     hundreds of metres.
+- **Right turns.** Around a corner of 60° or more, the right turn joins the
+  two outer lane centres (1.5 m inside the facing edges). It turns by
+  *π − θ* with spirals only, so it needs about *2 R tan((π − θ)/2)* of
+  tangent beyond the point where those lane centres cross for its sharpest
+  radius to stay at least *R* = `MIN_TURN_RADIUS` (2.5 m). With less, the
+  inner lane edge, half a lane in, folds back on itself. Sharper corners get
+  no such room (it would grow without bound).
 - **Margin.** `junction_margin` (default 2 m, `--junction-margin`) is added as
   clearance.
 - **Errors.** Arms closer than **10°** raise an error. So does an edge too

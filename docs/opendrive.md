@@ -48,6 +48,11 @@ After writing, the CLI always runs the [validators](validation.md).
   keep their written form. On a 4 km city this moves esmini's lane positions
   by under a micrometre (heading 2·10⁻⁶ rad), changes no lane or road esmini
   finds, and makes the file about 12 % smaller.
+- **Road lengths for esmini.** A road length a hair above a whole metre
+  (less than 0.1 mm, `ESMINI_LENGTH_SNAP`) is snapped down to it, the last
+  geometry giving up the same (`esmini_safe_lengths`): esmini 3.9 never
+  finishes building the road model of, e.g., a 13.00000127 m road, so
+  `view` and screenshots hung (13.0 and 13.00001 load).
 
 **Id scheme.** All road and junction ids are unique across the file:
 
@@ -252,7 +257,11 @@ and drive. `tests/test_junction_variety.py` covers 5-, 6- and 7-leg stars, a
 
 - **Lane.** The reference line *is* the lane centre path. Its single lane `-1`
   is centred with a `laneOffset` of half the lane width. The width blends
-  linearly if the two roads' lane widths differ.
+  linearly if the two roads' lane widths differ, plus `lane_bulge` (0.2 m)
+  mid-way, zero at both ends (*4 bulge s (L − s) / L²*, half of it in the
+  offset, so the centre stays put). Side-by-side connecting lanes are fitted
+  one by one and drift a few cm apart between their shared end points; with
+  the bulge they overlap there instead of leaving a gap.
 - **Start and end.** The lane centres of the roads it joins, where OpenDRIVE
   puts them: a lane's offset is measured across the road surface, which the
   grade pitches and the superelevation rolls, so on a sloped junction the
