@@ -38,6 +38,11 @@ file. `view --scenegraph` shows it with the roads.
   height), `FLAT_MARGIN` (150 m) beyond the network's nodes, cut around the
   roads like any other, so the sky no longer shows through gaps between
   lanes.
+- **Where it ends.** The pipeline's ground stops at the network's area:
+  the smallest rotated rectangle round its nodes, grown by `AREA_MARGIN`
+  (15 m, over a highway's half width; `network_area`). Exits run to the edge
+  of the area, so they end at the edge of the world, not in a field that went
+  on to the edge of the input maps.
 - **Mesh.** The elevation map becomes a grid every `cell_size` (20 m). A
   cell a road or the shoreline crosses is triangulated again (constrained
   Delaunay) over the part outside the roads; the other cells keep their two
@@ -91,6 +96,8 @@ describes the same areas as `<object type="patch">` ([OpenDRIVE](opendrive.md)),
 0.02 m above the plane, which esmini draws in one plain olive grey whatever
 the object's `type` or `fillType`; the scene's fill lies over them, so with
 the scene (`view --scenegraph`) the junction looks like one asphalt surface.
+The fill is drawn unlit (`Mesh.lit`, `GL_LIGHTING OFF` in the `.osgt`): lit,
+it came out darker and olive beside esmini's road texture on sloped junctions.
 
 ## Buildings
 

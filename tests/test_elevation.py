@@ -462,3 +462,23 @@ def test_land_under_a_bridge_stays_below_the_deck_and_the_bridge_has_a_deck(tmp_
     lowest = min(pt[2] for t_ in mesh.tris for pt in t_ if abs(pt[1] - deck.centre[0, 1]) < 20.0)
     assert lowest < deck.centre[:, 2].min()  # the deck hangs below the road
 
+
+
+def test_ground_stops_at_the_network_area(tmp_path):
+    """With area, the ground is only inside it (cells across its edge clipped): exits run to
+    the edge of the world instead of into a field that goes on to the map's edge."""
+    from shapely.geometry import box as sbox
+
+    from kadmos.scene.ground import AREA_MARGIN, network_area
+
+    t = terrain(RIVER)
+    g = drape(network(), VALLEY, t)
+    area = network_area(g)
+    xs, ys = [n.x for n in g.nodes.values()], [n.y for n in g.nodes.values()]
+    assert area.contains(sbox(min(xs), min(ys), max(xs), max(ys)).buffer(AREA_MARGIN - 1.0))
+    surfaces = _surfaces(g, tmp_path)
+    full = ground_mesh(VALLEY, t, surfaces, GroundParams(cell_size=20.0))
+    cropped = ground_mesh(VALLEY, t, surfaces, GroundParams(cell_size=20.0), area=area)
+    assert len(cropped.triangles) and len(cropped.triangles) < len(full.triangles)
+    v = cropped.vertices[cropped.triangles]
+    assert shapely.covers(area.buffer(1e-3), shapely.points(v.reshape(-1, 3)[:, :2])).all()

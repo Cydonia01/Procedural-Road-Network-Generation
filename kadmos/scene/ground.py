@@ -51,6 +51,7 @@ TILE = 8  # cells per side of a tile cut at once
 GRID = 1e-4  # overlay precision (snap rounding, robust) [m]
 EPS = 1e-3  # [m]
 FLAT_MARGIN = 150.0  # flat ground reaches this far beyond a map-less network's nodes [m]
+AREA_MARGIN = 15.0  # the scene's ground ends this far outside the network's nodes (over a highway's half width) [m]
 
 
 @dataclass(frozen=True)
@@ -209,6 +210,19 @@ def flat_elevation(graph, cell_size: float, margin: float = FLAT_MARGIN) -> MapL
     return MapLayer("elevation", grid, np.zeros(grid.shape, dtype=np.float32))
 
 
+def network_area(graph, margin: float = AREA_MARGIN) -> Optional[Polygon]:
+    """The smallest rotated rectangle round graph's nodes, grown by margin: where the
+    scene's ground ends. Roads leaving the network (exits) end at its edge, not in the
+    middle of a field that goes on to the edge of the input maps."""
+    from shapely.geometry import MultiPoint
+
+    pts = [(n.x, n.y) for n in graph.nodes.values()]
+    if len(pts) < 3:
+        return None
+    rect = MultiPoint(pts).minimum_rotated_rectangle
+    return rect.buffer(margin, join_style="mitre") if rect.area > 0 else None
+
+
 def _xy_bounds(layer: MapLayer) -> tuple[float, float, float, float]:
     x0, x1, y0, y1 = layer.grid.bounds
     return x0, y0, x1, y1
@@ -216,8 +230,10 @@ def _xy_bounds(layer: MapLayer) -> tuple[float, float, float, float]:
 
 def ground_mesh(elevation: MapLayer, terrain: Optional[MapLayer] = None,
                 surfaces: Optional[RoadSurfaces] = None, params: GroundParams = GroundParams(),
-                heights: Optional[tuple[np.ndarray, np.ndarray, np.ndarray]] = None) -> GroundMesh:
-    """The ground mesh, cut around the road surfaces and split along the shoreline."""
+                heights: Optional[tuple[np.ndarray, np.ndarray, np.ndarray]] = None,
+                area: Optional[Polygon] = None) -> GroundMesh:
+    """The ground mesh, cut around the road surfaces and split along the shoreline; with
+    area, only the ground inside it (cells across its edge are clipped)."""
     x, y, z = heights if heights is not None else ground_heights(elevation, surfaces, params, terrain)
     xs, ys = x[0], y[:, 0]
     rows, cols = x.shape
@@ -237,6 +253,12 @@ def ground_mesh(elevation: MapLayer, terrain: Optional[MapLayer] = None,
         shore = water.boundary
         shapely.prepare(shore)
         cut |= shapely.intersects(shore, cells)
+    kept = np.ones(len(cells), bool)
+    if area is not None:
+        shapely.prepare(area)
+        kept = shapely.intersects(area, cells)
+        cut |= kept & ~shapely.contains(area, cells)
+        cut &= kept
 
     # Shared grid vertices for the plain cells.
     gy, gx = np.gradient(z, ys, xs)
@@ -248,7 +270,7 @@ def ground_mesh(elevation: MapLayer, terrain: Optional[MapLayer] = None,
         grid_colors[shapely.contains_xy(water, x, y) | shapely.intersects_xy(water.boundary, x, y)] = \
             TERRAIN_COLORS[WATER]
     k = np.arange(rows * cols).reshape(rows, cols)
-    plain = ~cut
+    plain = ~cut & kept
     pi, pj = ci[plain], cj[plain]
     v00, v10, v01, v11 = k[pj, pi], k[pj, pi + 1], k[pj + 1, pi], k[pj + 1, pi + 1]
     tris = [np.stack([v00, v10, v11], axis=-1), np.stack([v00, v11, v01], axis=-1)]
@@ -276,6 +298,8 @@ def ground_mesh(elevation: MapLayer, terrain: Optional[MapLayer] = None,
                     local = _polygonal(shapely.set_precision(
                         local.buffer(-params.under_road, quad_segs=2), GRID))
         land = cells[mine]
+        if area is not None:
+            land = _polygonal_all(shapely.intersection(land, area, grid_size=GRID))
         if local is not None:
             land = _polygonal_all(shapely.difference(land, local, grid_size=GRID))
         regions = [(land, False)]

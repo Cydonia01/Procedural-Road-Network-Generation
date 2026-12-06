@@ -22,12 +22,15 @@ RGB = tuple[float, float, float]
 @dataclass
 class Mesh:
     """Triangles (counter-clockwise seen from outside), one normal each, and
-    one color for the whole mesh or one per triangle."""
+    one color for the whole mesh or one per triangle. lit False draws the color as it
+    is (GL_LIGHTING off): a surface that must match esmini's road texture whatever
+    its slope and the light."""
 
     name: str
     tris: list[Triangle] = field(default_factory=list)
     normals: list[Vec3] = field(default_factory=list)
     colors: Union[RGB, list[RGB]] = (0.8, 0.8, 0.8)
+    lit: bool = True
 
 
 @dataclass
@@ -67,8 +70,11 @@ def write_osgt(path: Union[str, Path], meshes: list[Union[Mesh, IndexedMesh]]) -
             colors = ([c for c in mesh.colors for _ in range(3)] if per_triangle  # type: ignore[union-attr]
                       else [mesh.colors])
             binding = "BIND_PER_VERTEX" if per_triangle else "BIND_OVERALL"
+        unlit = [] if getattr(mesh, "lit", True) else [
+            "      StateSet TRUE {", "        osg::StateSet {", f"          UniqueID {next(uid)} ",
+            "          ModeList 1 {", "            GL_LIGHTING OFF ", "          }", "        }", "      }"]
         drawables += [
-            "    osg::Geometry {", f"      UniqueID {next(uid)} ", f'      Name "{mesh.name}" ',
+            "    osg::Geometry {", f"      UniqueID {next(uid)} ", f'      Name "{mesh.name}" ', *unlit,
             "      PrimitiveSetList 1 {", *primitive, "      }",
             "      VertexArray TRUE {",
             *_array(next(uid), "Vec3Array", "BIND_PER_VERTEX",

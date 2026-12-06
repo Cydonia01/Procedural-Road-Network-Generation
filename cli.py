@@ -623,7 +623,7 @@ def scene_meshes(graph: RoadGraph, layers: dict[str, MapLayer], cfg: dict, seed:
     from kadmos.scene.structures import StructureParams, structure_mesh
     from kadmos.scene.surface import read_surfaces
 
-    from kadmos.scene.ground import flat_elevation
+    from kadmos.scene.ground import flat_elevation, network_area
 
     elevation, terrain = layers.get("elevation"), layers.get("terrain")
     if ground and elevation is None and not graph.has_elevation:  # flat ground under a flat network
@@ -634,7 +634,7 @@ def scene_meshes(graph: RoadGraph, layers: dict[str, MapLayer], cfg: dict, seed:
             params = GroundParams(**section(cfg, "ground"))
             source = tree.getroot() if tree is not None else xodr
             surfaces = read_surfaces(source, fills, evals=evals) if xodr is not None else None
-            mesh = ground_mesh(elevation, terrain, surfaces, params)
+            mesh = ground_mesh(elevation, terrain, surfaces, params, area=network_area(graph))
             meshes.insert(0, mesh.indexed())
             samples = covered = 0
             worst = 0.0

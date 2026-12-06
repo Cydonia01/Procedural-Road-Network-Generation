@@ -347,3 +347,23 @@ def test_no_pocket_where_every_left_turn_is_banned(tmp_path, caplog, control):
     moved = {(m["from_road"], m["from_lane"]) for m in sidecar["movements"]}
     for use in sidecar["lane_use"]:
         assert {(use["road"], int(k)) for k in use["lanes"]} <= moved
+
+
+def test_junction_fill_is_drawn_unlit():
+    """esmini lights the scene's meshes, which made the flat fill darker and olive beside
+    the road texture on sloped junctions: the fill turns lighting off and shows its colour."""
+    from kadmos.scene.junctions import junction_fill_mesh
+    from kadmos.scene.osgt import Mesh, write_osgt
+
+    mesh = junction_fill_mesh([[(0.0, 0.0, 1.0), (10.0, 0.0, 1.5), (0.0, 10.0, 1.0)]])
+    assert mesh.lit is False
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "s.osgt"
+        write_osgt(path, [mesh, Mesh("buildings", mesh.tris, mesh.normals)])
+        text = path.read_text()
+    assert text.count("GL_LIGHTING OFF") == 1  # the fill only
+    ids = [line.split()[1] for line in text.splitlines() if line.strip().startswith("UniqueID")]
+    assert len(ids) == len(set(ids))
