@@ -294,3 +294,19 @@ def test_highway_spacing_keeps_highways_from_running_side_by_side():
             if max(ts) < 0 or min(ts) > length:
                 continue
             assert _segment_distance(a, b, c, d) >= p.highway_spacing - 1e-6, (e.id, f.id)
+
+
+@pytest.mark.slow
+def test_exits_run_on_to_the_edge_of_the_area():
+    """Exits (dead ends whose road leaves the area) end on its edge: they were moved on
+    from up to a block short of it, or cut back where water or a road was in the way (here
+    the cut never had to keep one)."""
+    for preset, seed in (("city", 1), ("mixed_city", 1), ("city", 7)):
+        g = grown(preset, seed, maps=True)
+        p = LSystemParams.preset(preset)
+        w, h = p.extent
+        assert p.rotation_deg == 0.0
+        for n in g.metadata["exits"]:
+            node = g.nodes[n]
+            gap = min(node.x - p.origin[0], w - (node.x - p.origin[0]), node.y - p.origin[1], h - (node.y - p.origin[1]))
+            assert gap < 1e-6, (preset, seed, n, gap)

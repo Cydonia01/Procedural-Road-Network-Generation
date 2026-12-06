@@ -306,7 +306,9 @@ a clean-up of dead ends after growth (Parish & Müller's "extend" rule).
 - **Exits:** dead ends whose road would leave the area within the largest
   block size (in practice, highways running off the map) are listed in
   `metadata.exits`; they stay, and the [traffic check](validation.md#traffic-connectivity)
-  does not count them as traps.
+  does not count them as traps. Each runs on straight to the edge of the
+  area; one that can't (water, it would need a bridge, or a road in the way)
+  is cut back like any other dead end, or stays an exit if the cut must keep it.
 - The map presets `city`, `hill_town` and `highway_corridor` turn on the
   connector pass (`detour_ratio: 2.5`).
 

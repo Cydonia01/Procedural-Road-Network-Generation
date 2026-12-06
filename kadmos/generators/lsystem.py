@@ -1680,8 +1680,13 @@ class LSystemGenerator(RoadNetworkGenerator[LSystemParams]):
                                   road_classes=classes):
             assign_node_kinds(graph)
         graph.metadata["exits"] = self._exits(graph, params)
+        blocked = self._extend_exits(graph, params, maps) if params.dead_ends else []
+        if blocked:  # stopped short of the edge (water, a road ahead): a dead end like any other
+            graph.metadata["exits"] = [n for n in graph.metadata["exits"] if n not in blocked]
         if params.dead_ends and cut_dead_ends(graph, (*classes, "highway"), keep=graph.metadata["exits"]):
             assign_node_kinds(graph)  # no room for a bulb, not an exit: no traps either
+        # one the cut had to keep (its junction would be left with two roads that do not run on) stays an exit
+        graph.metadata["exits"] += [n for n in blocked if n in graph.nodes and graph.degree(n) == 1]
         if not graph.edges:
             log.warning("lsystem: no road could be grown from the seed point; on input maps it is "
                         "usually too steep around it (max_grade %.2f), or water, vegetation or "
@@ -1760,6 +1765,54 @@ class LSystemGenerator(RoadNetworkGenerator[LSystemParams]):
             if not (0.0 <= lx <= w and 0.0 <= ly <= h):
                 out.append(n)
         return out
+
+    @staticmethod
+    def _extend_exits(graph: RoadGraph, p: LSystemParams, maps: Optional[MapSet]) -> list[int]:
+        """Move each exit's end node straight on to the edge of the area, where the stretch
+        crosses no water (it would need a bridge) and no other road: an exit stopped up to
+        a block short of the edge and looked unfinished. Returns the exits that could not
+        reach the edge."""
+        w, h = p.extent
+        theta = math.radians(p.rotation_deg)
+        c, s = math.cos(theta), math.sin(theta)
+        terrain = maps.terrain if maps is not None else None
+        moved, blocked = 0, []
+        for n in graph.metadata.get("exits", []):
+            (e,) = graph.incident_edges(n)
+            a, b = graph.nodes[n], graph.nodes[e.from_node if e.to_node == n else e.to_node]
+            length = math.hypot(a.x - b.x, a.y - b.y)
+            if length <= 0:
+                continue
+            ux, uy = (a.x - b.x) / length, (a.y - b.y) / length
+            # ray from a along u, in the area's frame, to the rectangle's edge
+            ax, ay = a.x - p.origin[0], a.y - p.origin[1]
+            lx, ly = c * ax + s * ay, -s * ax + c * ay
+            dx, dy = c * ux + s * uy, -s * ux + c * uy
+            ts = [t for t, ok in (((w - lx) / dx if dx > 1e-9 else math.inf, True),
+                                  (-lx / dx if dx < -1e-9 else math.inf, True),
+                                  ((h - ly) / dy if dy > 1e-9 else math.inf, True),
+                                  (-ly / dy if dy < -1e-9 else math.inf, True)) if ok]
+            t = min(ts)
+            if t <= 0.5:
+                continue  # at the edge already
+            end = (a.x + t * ux, a.y + t * uy)
+            wet = False
+            if terrain is not None:
+                k = np.linspace(0.0, 1.0, max(2, math.ceil(t / 5.0) + 1))
+                wet = bool(np.any(terrain.sample(a.x + k * (end[0] - a.x), a.y + k * (end[1] - a.y)) == WATER))
+            if t > max(p.block_size) + 1.0 or wet or any(
+                    _segment_hit((a.x, a.y), end, (graph.nodes[f.from_node].x, graph.nodes[f.from_node].y),
+                                 (graph.nodes[f.to_node].x, graph.nodes[f.to_node].y))
+                    for f in graph.edges.values() if n not in (f.from_node, f.to_node)):
+                blocked.append(n)
+                continue
+            a.x, a.y = float(end[0]), float(end[1])
+            if e.from_node == n and e.bridges:  # spans are measured from the from_node
+                e.bridges = [(s0 + t, s1 + t) for s0, s1 in e.bridges]
+            moved += 1
+        if moved or blocked:
+            log.debug("lsystem: %d exits run on to the edge of the area, %d stop short", moved, len(blocked))
+        return blocked
 
     @staticmethod
     def _to_graph(g: _Growth, p: LSystemParams, seed: int,
