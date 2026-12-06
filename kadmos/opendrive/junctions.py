@@ -317,6 +317,8 @@ def plan_movements(junction_id: int, ends: list[RoadEnd], first_road_id: int,
 
         covered = {lane for ps in pairs.values() for lane, _ in ps}
         fill_options = {k: v for k, v in options.items() if k != "left"} if pocket else options
+        if not fill_options:  # every exit is a left turn: the through lanes take it too
+            fill_options = options
         for k, lane in enumerate(through):
             if lane in covered:
                 continue
@@ -345,7 +347,34 @@ def plan_movements(junction_id: int, ends: list[RoadEnd], first_road_id: int,
                         to_lane=out_lane,
                     )
                 )
+    if not ramp:  # at a ramp node the merging ramp feeds the extra lanes
+        movements += _feed_unfed_lanes(ends, movements, first_road_id)
     return movements
+
+
+def _feed_unfed_lanes(ends: list[RoadEnd], movements: list[Movement], first_road_id: int) -> list[Movement]:
+    """Movements into outgoing lanes no movement feeds: each such lane is fed by the
+    movement into the nearest fed lane of the same road (same incoming lane and kind),
+    e.g. a turn into a 4-lane one-way road reaches its middle lanes too. Without them
+    those lanes started at the junction with nothing in front of them (a square stub)."""
+    fed: dict[int, dict[int, Movement]] = {}
+    for m in movements:
+        if m.kind != "uturn":
+            fed.setdefault(m.to_edge, {}).setdefault(m.to_lane, m)
+    extra: list[Movement] = []
+    for b in ends:
+        into = fed.get(b.edge_id)
+        if not into:
+            continue
+        order = list(b.out_lanes)
+        for k, lane in enumerate(order):
+            if lane in into:
+                continue
+            near = min(into, key=lambda x: (abs(order.index(x) - k) if x in order else 1 << 30, abs(x)))
+            src = into[near]
+            extra.append(replace(src, connecting_road=first_road_id + len(movements) + len(extra),
+                                             to_lane=lane))
+    return extra
 
 
 def lane_use(movements: list[Movement]) -> dict[tuple[int, int], dict[int, list[str]]]:

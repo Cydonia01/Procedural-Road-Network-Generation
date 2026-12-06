@@ -166,7 +166,13 @@ movement**:
    without a movement one: straight if possible, otherwise the turn on its
    half of the road, otherwise the other turn. An example is lane 2 of a
    one-way avenue at a T. Lanes merge into the outermost lane when the target
-   has fewer lanes.
+   has fewer lanes. Beside a left-turn pocket the lanes take no left turn,
+   unless every exit is a left turn: then they take it too.
+   **No outgoing lane starts empty either** (`_feed_unfed_lanes`, not at ramp
+   nodes): a lane no movement feeds gets the movement into the nearest fed
+   lane of the same road, e.g. a turn into a 4-lane one-way road reaches all
+   four. Without these, a road met the junction with lanes that had nothing in
+   front of them, a square stub of asphalt.
 4. **Two-arm junctions** use `continuation_pairs`: every lane continues, and
    surplus lanes merge into the outermost outgoing lane.
 

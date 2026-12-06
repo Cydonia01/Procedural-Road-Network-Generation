@@ -100,6 +100,28 @@ def test_lane_split_feeds_every_outgoing_lane():
     assert straight == {-1, -2}
 
 
+def test_a_turn_into_a_one_way_road_feeds_all_its_lanes():
+    """A 1+1 street turns right into a 4-lane one-way road: the movement into its rightmost
+    lane also reaches the middle lanes (no lane starts at the junction with nothing in front)."""
+    ends = [end(1, 0.0, 1, 1), RoadEnd(2, 2, "start", Pose(0, 0, -math.pi / 2), 4, 0, 3.5, 13.9),
+            RoadEnd(3, 3, "start", Pose(0, 0, 0.0), 1, 1, 3.5, 13.9)]
+    moves = plan_movements(1, ends, 10, JunctionParams())
+    assert {m.to_lane for m in moves if m.to_edge == 2} == {-1, -2, -3, -4}
+    assert len({m.connecting_road for m in moves}) == len(moves)
+
+
+def test_lanes_beside_a_pocket_turn_left_where_every_exit_is_a_left_turn():
+    """An approach with a left-turn pocket at a junction whose two exits both turn left:
+    the lanes beside the pocket get the left turns too instead of no movement at all."""
+    cross = ((-1, "pocket", 0.0, -3.5), (-2, "driving", -3.5, -7.0), (-3, "driving", -7.0, -10.5),
+             (1, "driving", 0.0, 3.5), (2, "driving", 3.5, 7.0))
+    a = RoadEnd(1, 1, "end", Pose(-50.0, 0.0, 0.0), 3, 2, 3.5, 13.9, cross=cross)
+    ends = [a, RoadEnd(2, 2, "start", Pose(0, 0, math.pi / 2), 2, 2, 3.5, 13.9),
+            RoadEnd(3, 3, "start", Pose(0, 0, math.radians(135)), 2, 2, 3.5, 13.9)]
+    moves = plan_movements(1, ends, 10, JunctionParams())
+    assert {m.from_lane for m in moves if m.from_edge == 1} == {-1, -2, -3}
+
+
 def test_lane_split_builds_and_drives(tmp_path):
     g = star([180, 0, 90], lanes=((1, 1), (2, 2), (1, 1)))
     b = build_and_check(g, tmp_path)
