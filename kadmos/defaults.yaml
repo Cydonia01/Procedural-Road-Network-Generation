@@ -325,7 +325,7 @@ road_marks:  # HD road marks, German catalogue (StVO, RMS), all white (kadmos/op
 
 turn_lanes:  # left-turn pockets on junction approaches (kadmos/geometry/cross_section.py)
   left_pockets: true        # with HD maps on
-  pocket_classes: [avenue, highway]  # road classes whose approaches get them
+  pocket_classes: [highway]  # road classes whose approaches get them (others stay at 2 lanes each way)
   pocket_length: [25.0, 40.0, 60.0]  # storage and deceleration, street, avenue, highway (AASHTO) [m]
   pocket_taper: 15.0        # the pocket widens over this (RASt) [m]
 

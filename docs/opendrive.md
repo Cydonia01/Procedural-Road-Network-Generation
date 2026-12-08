@@ -16,8 +16,8 @@ python -m cli view out/<hash>/single_4way.xodr --density 2
 - `build(graph)` validates the graph and builds the network in memory.
 - `write(path)` writes the `.xodr` and the `.roadmap.json` sidecar.
 - After `build()`, the following are available: `alignment` (the fitted
-  `NetworkAlignment`), `edge_to_road`, `edge_s_range`, `node_to_junction` and
-  `movements`.
+  `NetworkAlignment`), `edge_to_road`, `edge_s_range`, `edge_classes`,
+  `node_to_junction` and `movements`.
 
 After writing, the CLI always runs the [validators](validation.md).
 
@@ -82,6 +82,11 @@ reference line, and left lanes (positive ids) drive against it.
   - Lanes are linked by **role** across section boundaries: the same kind and
     position in the [lane layout](geometry.md#along-road-profiles).
   - A lane that narrows to 0 or widens from 0 at a boundary has no link there.
+- **Lane counts.** Only highways have more than 2 driving lanes each way
+  (3 + 3, their lane adds and drops, their pockets). Every other road has at
+  most 2 each way anywhere, at junction approaches too; the generator's
+  parameters reject more, and the [lane-count
+  check](validation.md#lane-counts) catches any that reaches the `.xodr`.
 - **Lane types.** Roads carry only driving lanes, left-turn pockets (type
   `driving`) and medians (type `median`). There are no parking, bike,
   shoulder, curb, sidewalk or border lanes, and no lane `<height>`. The
@@ -98,7 +103,7 @@ reference line, and left lanes (positive ids) drive against it.
   stays on the same lane. Junction connections start from the driving lanes.
 - **Left-turn pockets** (HD maps on, `turn_lanes` section;
   [details](#lane-use-pockets-and-banned-turns-hd-maps)): an innermost lane
-  on a two-way road's approach to a junction, between the median and the
+  on a two-way highway's approach to a junction, between the median and the
   driving lanes. It widens from 0 over 15 m (`pocket_taper`) and keeps the
   lane width over the last 25 / 40 / 60 m (`pocket_length`, street / avenue
   / highway). Like the median, its position runs the whole road: type
@@ -170,8 +175,8 @@ movement**:
    unless every exit is a left turn: then they take it too.
    **No outgoing lane starts empty either** (`_feed_unfed_lanes`, not at ramp
    nodes): a lane no movement feeds gets the movement into the nearest fed
-   lane of the same road, e.g. a turn into a 4-lane one-way road reaches all
-   four. Without these, a road met the junction with lanes that had nothing in
+   lane of the same road, e.g. a turn into a 3-lane one-way highway reaches all
+   three. Without these, a road met the junction with lanes that had nothing in
    front of them, a square stub of asphalt.
 4. **Two-arm junctions** use `continuation_pairs`: every lane continues, and
    surplus lanes merge into the outermost outgoing lane.
@@ -183,7 +188,8 @@ movement**:
   pockets and bans the movements are those above, unchanged.
 - **Pockets** (`cross_section.pocket_ends`, decided from the graph before the
   trims, which count the pocket's width): on approaches of the
-  `pocket_classes` (avenues and highways) that have a left exit, at
+  `pocket_classes` (highways only, so avenues and streets keep at most 2
+  lanes each way up to the junction) that have a left exit, at
   junctions of three or more roads that are not ramp nodes or roundabout
   entries and whose `Node.control` is not `none` or `right_before_left`, where
   the edge has room for the pocket, its taper and 40 m beyond. Where a pocket
@@ -425,6 +431,7 @@ Abridged output for `tests/fixtures/single_4way.json` (4 edges, 1 junction,
   ],
   "geometry_version": 2,
   "edge_s_range": {"1": [1, 0.0, 74.5]},
+  "edge_classes": {"1": "avenue"},
   "corners": []
 }
 ```
@@ -433,6 +440,7 @@ Abridged output for `tests/fixtures/single_4way.json` (4 edges, 1 junction,
 |-----|---------|
 | `edge_to_road` | Each edge's chain road; several edges can map to one road |
 | `edge_s_range` | Each edge's station range on its road: `[road, s0, s1]` |
+| `edge_classes` | Each edge's road class (`street`, `avenue`, `highway`), for the [lane-count check](validation.md#lane-counts) |
 | `node_to_junction` | Junction id of each junction node |
 | `movements` | Every connecting road: kind, `turn_angle` (radians, counter-clockwise positive, in (−π, π]), `path`, and from / to edge, road and lane |
 | `corners` | Every fitted bend: `road`, `node`, `s_start`, `s_end`, reference `radius`, innermost `lane_radius`, `design_speed`, `max_speed`, `advisory_speed` (null at design radius), in m and m/s |

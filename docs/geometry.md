@@ -122,6 +122,10 @@ side lanes (parking, bike lanes, shoulders, curbs, sidewalks).
   Wherever a median stops inside a road (a junction cut that leaves out the
   taper to a narrower median, for example), it tapers to 0 there instead of
   stepping from its width to absent.
+- **Turn pockets** (`turn_lanes`, `TurnLaneParams`): only on highway
+  approaches (`pocket_classes: [highway]`), so avenues and streets keep at
+  most 2 driving lanes each way up to the junction
+  ([details](opendrive.md#lane-use-pockets-and-banned-turns-hd-maps)).
 - **Too-short edges.** A pocket widens its arm and so the trims beside it,
   which generators (unaware of cross-sections) can't foresee. With HD maps on,
   `pipeline` and `build-xodr` run the

@@ -21,6 +21,7 @@ road's records once.
 | [Curvature continuity](#curvature-continuity) | `.xodr` | always (`paramPoly3` jumps are warnings) | `validate/continuity.py` |
 | [Lateral acceleration](#lateral-acceleration), resultant slope | `.xodr` | always | `validate/dynamics.py` |
 | [Clearance](#clearance) | `.xodr` | always | `validate/clearance.py` |
+| [Lane counts](#lane-counts) | `.xodr` + sidecar | always | `validate/lane_count.py` |
 | [HD-map content](#hd-map-content) | `.xodr` | with HD maps on | `validate/hdmap.py` |
 | [XSD schema](#xsd-schema) | `.xodr` | only with `OPENDRIVE_XSD` or `--xsd` | `validate/schema.py` |
 | [Drive-check](#drive-check) | `.xodr` + sidecar | `drive-check`, `pipeline` (default) | `sim/drive_check.py` |
@@ -182,6 +183,20 @@ the other, or both end at the same junction (its trims separate them), or one
 passes over the other with the clearance above between them, at every corner
 of the overlap and inside it. Overlaps are
 logged as warnings: they are the generator's layout, not a broken file.
+
+### Lane counts
+
+*Does any road but a highway have more than 2 lanes each way?* Runs in
+`pipeline` and `build-xodr`, with HD maps on or off.
+
+For every normal road, every lane section and each side, the `driving`
+lanes (turn pockets included, medians not) wider than 1 cm anywhere in the
+section are counted. More than 2 is an error, unless the section overlaps
+the stretch of a highway edge of that road (a road built from a chain of
+edges can continue an avenue as a highway; its lane adds and drops lie on
+the highway). The road classes come from the sidecar (`edge_classes` with
+`edge_s_range`; every road is written with the OpenDRIVE type `town`);
+without a sidecar the check is skipped.
 
 ### HD-map content
 

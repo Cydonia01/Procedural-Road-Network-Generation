@@ -143,7 +143,7 @@ section of the config.
     `terminal_offset` (90 m) off the mainline.
   - **Entry:** it rejoins `ramp_on` (200 m) after the crossing, beyond the
     overpass ramps, with an acceleration lane.
-  - The crossing road gets at least `cross_lanes` (2 + 2) lanes.
+  - The crossing road gets at least `cross_lanes` (2 + 2, at most 2 each way) lanes.
 - **All or nothing.** Nothing changes unless the whole interchange fits:
   - no other road may join the rebuilt roads inside it;
   - no ramp may come within 8 m (plus lane widths) of another road.

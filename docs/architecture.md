@@ -168,6 +168,7 @@ kadmos/
     continuity.py          lane position, heading, height, grade, curvature continuity (.xodr)
     dynamics.py            lateral acceleration at the posted speed (.xodr)
     clearance.py           vertical clearance where roads cross (.xodr)
+    lane_count.py          at most 2 driving lanes each way off highways (.xodr + sidecar)
     hdmap.py               HD-map content: marks, signals, objects, approaches, priorities, lights (.xodr)
     schema.py              XSD validation (optional)
   metrics/

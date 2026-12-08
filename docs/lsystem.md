@@ -28,7 +28,7 @@ with `--set` or a `--params` file ([Generators](generators.md)).
 
 | Preset | Pattern | Goal | What it grows |
 |--------|---------|------|---------------|
-| `manhattan_like` | grid | grid | Midtown: 10 avenues 250 m apart and 30 streets 80 m apart, both alternating one-way (arterials 4 lanes, others 2), rotated 29°, 11.2 m/s (25 mph), a ring road |
+| `manhattan_like` | grid | grid | Midtown: 10 avenues 250 m apart and 30 streets 80 m apart, both alternating one-way (2 lanes each), rotated 29°, 11.2 m/s (25 mph), a ring road |
 | `paris` | radial | field | A six-spoke star with rings, a grid outside, up to 7 roads at a node |
 | `organic_town` | organic | field | Organic 0.8, staggered crossings, some roundabouts |
 | `hill_town` | contour | field | Contour streets that follow the slopes everywhere (no style map), slightly bowed. For `--maps` |
@@ -127,7 +127,7 @@ A road's lanes follow the job it does in the network (`kadmos/generators/hierarc
 
 Every edge of a stroke gets its class, lanes, lane width and speed, so lane
 counts change only at junctions with three or more roads. Arterials and
-collectors are `avenue` edges (pockets, priority, centre line), local roads
+collectors are `avenue` edges (priority, centre line), local roads
 `street` edges with narrower lanes (`minor_lane_width`). With HD maps,
 arterials (2 + 2) get a 2 m median, highways (3 + 3, wider lanes) a 3 m one
 ([cross-sections](geometry.md#cross-sections)).
@@ -143,6 +143,13 @@ The busiest lanes apply with `demand_lanes` only. One-way edges
 (`oneway_pattern`) keep their direction with all lanes forward (the level's
 lanes, also on a busy stroke), and asymmetric lane tuples are oriented along
 the stroke.
+
+Only highways have more than 2 lanes each way. `LSystemParams` rejects a
+`major_lanes`, `minor_lanes`, `collector_lanes`, `busy_collector_lanes` or
+`ring_lanes` entry above 2, and with an `alternating` one-way pattern also a
+`major_lanes`, `minor_lanes` or `collector_lanes` sum above 2 (a one-way road
+gets all its level's lanes); the [lane-count
+check](validation.md#lane-counts) guards the `.xodr`.
 
 | Parameter | Default | Meaning |
 |-----------|---------|---------|
