@@ -74,6 +74,9 @@ view() {
     done
 }
 
+# sourced (runs/blender_examples.sh reads EXAMPLES): define only, run nothing
+[ "${BASH_SOURCE[0]}" = "$0" ] || return 0
+
 case "${1:-all}" in
     view) view ;;
     *) generate; [ -n "${NO_GUI:-}" ] || view ;;

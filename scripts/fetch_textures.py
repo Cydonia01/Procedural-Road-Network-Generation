@@ -69,7 +69,7 @@ TEXTURES: dict[str, tuple[str, tuple[float, float]]] = {
 }
 # .glb material -> texture name
 MATERIALS: dict[str, str] = {
-    "lane_driving": "asphalt", "lane_shoulder": "asphalt", "lane_other": "asphalt",  # asphalt_worn: off, kept
+    "lane_driving": "asphalt_worn", "lane_shoulder": "asphalt", "lane_other": "asphalt",
     "lane_border": "concrete", "lane_sidewalk": "paving", "lane_median": "grass",
     "concrete": "concrete", "ground_land": "ground", "ground_vegetation": "grass", "ground_forest": "forest",
     "building_wall_office": "facade", "building_wall_brick": "facade_brick", "building_wall_grey": "facade_grey",

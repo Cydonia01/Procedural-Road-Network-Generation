@@ -29,6 +29,18 @@ NO_GUI=1 bash runs/examples.sh   # generate only
 bash runs/examples.sh view       # view only
 ```
 
+For Blender, [`blender_examples.sh`](blender_examples.sh) makes each example
+a scene ready to present: it downloads the textures, sky and vehicle models
+when missing, generates the city if it has no run yet, exports it with 20
+driving cars and trees, and saves `out/blender/<name>.blend` with sky,
+textures and camera ([3D scene → Blender](../docs/scene.md#example-scenes)).
+
+```bash
+bash runs/blender_examples.sh hill_town            # one example (names as above), or all without names
+OPEN=1 bash runs/blender_examples.sh hill_town     # then open it in Blender (Space plays the cars)
+FOLLOW=3 CARS=40 bash runs/blender_examples.sh city   # 40 cars, the camera behind car 3
+```
+
 Every successful `python -m cli` command gets its own folder `out/<hash>/`
 (git-ignored) with its outputs and `run.yaml`, which shows the command and
 the parameters that differ from `kadmos/defaults.yaml`. See

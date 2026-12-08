@@ -176,7 +176,8 @@ licence in `assets/textures/manifest.json`:
 
   | Material | Texture |
   |---|---|
-  | `lane_driving` (and junctions), `lane_shoulder`, `lane_other` | asphalt (Asphalt033) |
+  | `lane_driving` (and junctions) | worn asphalt, lightly cracked (Asphalt026C) |
+  | `lane_shoulder`, `lane_other` | asphalt (Asphalt033) |
   | `lane_sidewalk` | interlocking paving stones (PavingStones099) |
   | `lane_border`, `concrete` | concrete (Concrete049) |
   | `lane_median`, `ground_vegetation` | grass (Grass004) |
@@ -186,9 +187,7 @@ licence in `assets/textures/manifest.json`:
   | `building_roof` (flat) | roof gravel (Gravel023) |
   | `building_roof_red`, `building_roof_dark` (pitched) | clay roof tiles (RoofingTiles012A, RoofingTiles013A) |
 
-  A worn, lightly cracked asphalt (Asphalt026C, `asphalt_worn`) is
-  downloaded too but used by no material; set it for `lane_driving` in the
-  script's `MATERIALS` to try it. Facade006, Facade001 and Asphalt026C
+  Facade006, Facade001 and Asphalt026C
   have no published size; their tiles are estimated (3.5 m floors, 3 m
   panels, the size of the cracks).
 - **German sign images** from Wikimedia Commons (public domain as official
@@ -329,6 +328,32 @@ In Blender:
 python -m cli pipeline lsystem --preset hill_town --maps --gltf --cars 20 -o hills
 flatpak run org.blender.Blender --python $PWD/scripts/blender_scene.py -- $PWD/out/<hash>/hills.glb --follow 0
 ```
+
+### Example scenes
+
+[`runs/blender_examples.sh`](../runs/blender_examples.sh) does all of the
+above in one command, for the examples of
+[`runs/examples.sh`](../runs/README.md):
+
+```bash
+bash runs/blender_examples.sh hill_town          # out/blender/hill_town.blend
+OPEN=1 bash runs/blender_examples.sh hill_town   # and open it in Blender
+```
+
+For each example it:
+
+1. downloads the textures, the sky and the vehicle models, if they are not
+   there yet (`fetch_textures.py`, `fetch_vehicles.py`);
+2. takes the newest run folder of the example, or runs its `pipeline` first;
+3. exports it (`export-gltf` with its maps, graph and buildings, the run's
+   seed) with trees and `CARS` driving cars (default 20; `CARS=0`: none);
+4. opens it in Blender with `scripts/blender_scene.py` and saves
+   `out/blender/<name>.blend`, with `.glb` beside it.
+
+`FOLLOW=N` makes the scene camera ride behind car N, `RENDER=1` also
+renders a `.png`, and `OPEN=1` opens the last `.blend` in Blender. Without
+names it does every example. Credit the vehicle models' authors when you
+show the renders: the `.blend` lists them in its text block *Credits*.
 
 ### Trees
 

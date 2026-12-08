@@ -81,7 +81,7 @@ def test_fetch_writes_a_manifest_the_export_reads(tmp_path, monkeypatch):
     assert json.loads((tmp_path / "manifest.json").read_text()) == out
     assert out["sky"]["file"] == "sky/sky.hdr" and (tmp_path / "sky" / "sky.hdr").read_bytes() == b"#?RADIANCE fake"
     lib = load_library(tmp_path)
-    assert lib.materials["lane_driving"].tile == (2.5, 2.5) and "sign_DE_205" in lib.signs
+    assert lib.materials["lane_driving"].tile == (4.0, 4.0) and "sign_DE_205" in lib.signs  # worn asphalt
     n = len(asked)
     fetch.fetch(tmp_path, get=get, pause=0)  # kept: only the missing sign is asked for again
     assert len(asked) == n + 1
