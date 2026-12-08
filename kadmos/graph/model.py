@@ -20,6 +20,9 @@ import numpy as np
 # builder allows only straight-through, right exits and right merges there.
 NodeKind = Literal["junction", "dead_end", "auto", "ramp"]
 RoadClass = Literal["highway", "avenue", "street"]
+# Driving lanes each way a road of any class but highway may have anywhere, turn
+# pockets included (the generators keep to it; kadmos.validate.lane_count checks the .xodr).
+MAX_LANES_OFF_HIGHWAY = 2
 
 # Edges shorter than this are treated as zero-length.
 MIN_EDGE_LENGTH = 1e-6

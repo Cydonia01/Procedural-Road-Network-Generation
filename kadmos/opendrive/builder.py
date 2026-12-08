@@ -242,6 +242,7 @@ class OpenDriveBuilder:
         self.movements: list[Movement] = []
         self.bridges: dict[int, list[tuple[float, float]]] = {}  # road id -> (s, length)
         self.cross_sections: dict[int, str] = {}  # edge id -> cross-section profile (HD maps on)
+        self.edge_classes: dict[int, str] = {}  # edge id -> road class (validate.lane_count)
         self.junction_records: list[dict] = []  # control per junction (HD maps on)
         self.movement_control: dict[int, dict] = {}  # connecting road -> role, priority, yields_to
         self.priorities: dict[int, list[tuple[int, int]]] = {}  # junction id -> (high, low) connecting roads
@@ -352,6 +353,7 @@ class OpenDriveBuilder:
         self.alignment = na
         self.edge_to_road = edge_to_road
         self.edge_s_range = edge_s_range
+        self.edge_classes = {eid: graph.edges[eid].road_class for eid in sorted(edge_s_range)}
         self.node_to_junction = node_to_junction
         self.movements = movements
         self.bridges = bridges
@@ -676,6 +678,7 @@ class OpenDriveBuilder:
                         str(e): [r, round(s0, 6), round(s1, 6)]
                         for e, (r, s0, s1) in sorted(self.edge_s_range.items())
                     },
+                    "edge_classes": {str(e): c for e, c in sorted(self.edge_classes.items())},
                     "corners": self._corner_records(),
                     **({"junction_fills": [{"junction": j, "outline": [[round(v, 3) for v in p] for p in pts]}
                                            for j, pts in self.fill_areas]} if self.fill_areas else {}),

@@ -50,6 +50,7 @@ from kadmos.validate.continuity import (
 )
 from kadmos.validate.dynamics import check_dynamics_tree, check_resultant_grade_tree
 from kadmos.validate.hdmap import check_hdmap_tree
+from kadmos.validate.lane_count import check_lane_counts_tree
 from kadmos.validate.schema import validate_schema
 from kadmos.validate.topology import check_topology_tree
 
@@ -216,9 +217,11 @@ def validate_xodr(xodr_path: Path, xsd: Optional[str], cfg: dict, hd: bool,
     errors += check_dynamics_tree(tree, design["a_lat_max"], connecting=DYNAMICS_CHECKS_JUNCTIONS, evals=evals)
     errors += check_resultant_grade_tree(tree, design["max_resultant_grade"], evals=evals)
     errors += check_clearance_tree(tree, gap, evals)
+    sidecar_file = sidecar_path(xodr_path)
+    sidecar = json.loads(sidecar_file.read_text()) if sidecar_file.exists() else None
+    errors += check_lane_counts_tree(tree, sidecar)
     if hd:
-        sidecar = sidecar_path(xodr_path)
-        errors += check_hdmap_tree(tree, json.loads(sidecar.read_text()) if sidecar.exists() else None, evals)
+        errors += check_hdmap_tree(tree, sidecar, evals)
     errors += validate_schema(xodr_path, xsd, doc=tree) or []
     return errors, curvature_warnings, check_body_overlaps_tree(tree, min_gap=gap, evals=evals)
 

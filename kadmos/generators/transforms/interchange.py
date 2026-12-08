@@ -37,7 +37,7 @@ from shapely.geometry import LineString
 from shapely.strtree import STRtree
 
 from kadmos.config import DEFAULTS, section
-from kadmos.graph.model import Edge, Node, RoadGraph
+from kadmos.graph.model import MAX_LANES_OFF_HIGHWAY, Edge, Node, RoadGraph
 
 log = logging.getLogger(__name__)
 
@@ -61,6 +61,9 @@ class InterchangeParams:
     def __post_init__(self) -> None:
         if min(self.ramp_off, self.ramp_on, self.terminal_offset, self.aux_length, self.ramp_speed) <= 0:
             raise ValueError("interchange lengths and speeds must be positive")
+        if len(self.cross_lanes) != 2 or max(self.cross_lanes) > MAX_LANES_OFF_HIGHWAY:
+            raise ValueError(f"interchange.cross_lanes {tuple(self.cross_lanes)}: at most "
+                             f"{MAX_LANES_OFF_HIGHWAY} lanes each way (only highways may have more)")
 
     @property
     def diamond_reach(self) -> float:

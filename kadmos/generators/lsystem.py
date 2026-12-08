@@ -130,7 +130,7 @@ from kadmos.generators.transforms.stagger import stagger_crossings
 from kadmos.geometry import design
 from kadmos.geometry.cross_section import CrossSectionParams
 from kadmos.geometry.design import DesignParams
-from kadmos.graph.model import Edge, Node, RoadGraph
+from kadmos.graph.model import MAX_LANES_OFF_HIGHWAY, Edge, Node, RoadGraph
 from kadmos.maps.model import (
     STYLE_CLASSES,
     STYLE_RADIAL,
@@ -315,6 +315,20 @@ class LSystemParams:
                       self.ring_lanes, self.busy_collector_lanes):
             if len(lanes) != 2 or min(lanes) < 0 or sum(lanes) < 1:
                 raise ValueError(f"invalid lane counts {lanes}")
+        # Only highways get more than MAX_LANES_OFF_HIGHWAY lanes each way (the xodr stage checks it too).
+        local = {"major_lanes": self.major_lanes, "minor_lanes": self.minor_lanes,
+                 "collector_lanes": self.collector_lanes, "busy_collector_lanes": self.busy_collector_lanes,
+                 "ring_lanes": self.ring_lanes}
+        for name, lanes in local.items():
+            if max(lanes) > MAX_LANES_OFF_HIGHWAY:
+                raise ValueError(f"{name} {tuple(lanes)}: only highways may have more than "
+                                 f"{MAX_LANES_OFF_HIGHWAY} lanes each way")
+        if "alternating" in self.oneway_pattern:  # one-way grid lines get all their level's lanes
+            for name in ("major_lanes", "minor_lanes", "collector_lanes"):
+                if sum(local[name]) > MAX_LANES_OFF_HIGHWAY:
+                    raise ValueError(f"{name} {tuple(local[name])}: with a one-way pattern a one-way road gets "
+                                     f"all {sum(local[name])} lanes; only highways may have more than "
+                                     f"{MAX_LANES_OFF_HIGHWAY}")
         if min(self.lane_width, self.minor_lane_width, self.highway_lane_width,
                self.highway_speed, self.freeway_speed) <= 0:
             raise ValueError("lane widths, highway_speed and freeway_speed must be positive")

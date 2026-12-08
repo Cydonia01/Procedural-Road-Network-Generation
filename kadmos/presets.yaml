@@ -8,15 +8,16 @@ generators:
     # cities for input maps. Any other layout is a parameter set (--set / --params).
 
     # Midtown Manhattan (grid): 10 avenues ~250 m apart and 30 streets ~80 m apart, rotated
-    # ~29 deg from true north, both alternating one-way (avenues 4 lanes, streets 2)
-    # at the 25 mph city limit, with a two-way ring road around the grid.
+    # ~29 deg from true north, both alternating one-way (avenues and streets 2 lanes; only
+    # highways get more than 2 each way) at the 25 mph city limit, with a two-way ring road
+    # around the grid.
     manhattan_like:
       extent: [2250.0, 2320.0]  # 9 x 250 m, 29 x 80 m
       start: [0.0, 0.0]
       block_size: [250.0, 80.0]
       branch_prob: 1.0
       rotation_deg: 29.0
-      major_lanes: [4, 0]
+      major_lanes: [2, 0]
       minor_lanes: [2, 0]
       major_speed: 11.2
       minor_speed: 11.2
