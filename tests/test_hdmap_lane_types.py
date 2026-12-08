@@ -59,19 +59,19 @@ def test_non_driving_lane_linked_to_a_driving_lane_is_caught(tmp_path):
                           for e in errors)
 
 
-def _avenue_cross() -> RoadGraph:
-    """Two 2+2 avenues crossing, 200 m arms: the turn pockets give the arms several
+def _highway_cross() -> RoadGraph:
+    """Two 2+2 highways crossing, 200 m arms: the turn pockets give the arms several
     lane sections."""
     g = RoadGraph()
     for nid, (x, y) in {1: (0.0, 0.0), 2: (-200.0, 0.0), 3: (200.0, 0.0), 4: (0.0, 200.0), 5: (0.0, -200.0)}.items():
         g.add_node(Node(nid, x, y))
     for eid, (a, b) in enumerate(((2, 1), (1, 3), (1, 4), (5, 1)), 1):
-        g.add_edge(Edge(eid, a, b, "avenue", 2, 2, speed_limit=13.9))
+        g.add_edge(Edge(eid, a, b, "highway", 2, 2, speed_limit=13.9))
     return g
 
 
 def test_lane_type_change_between_lane_sections_is_caught(tmp_path):
-    path, sidecar = _build(tmp_path, _avenue_cross())
+    path, sidecar = _build(tmp_path, _highway_cross())
     edited = []
 
     def edit(root, _):

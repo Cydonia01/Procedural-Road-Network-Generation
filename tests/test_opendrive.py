@@ -161,6 +161,7 @@ def test_sidecar_mapping(tmp_path):
         "movements": [],
         "geometry_version": 2,
         "edge_s_range": {"7": [1, 0.0, 130.0]},
+        "edge_classes": {"7": "street"},
         "corners": [],
     }
 

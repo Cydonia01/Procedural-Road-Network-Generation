@@ -55,9 +55,9 @@ def test_register_decorator(monkeypatch):
 
 def test_load_params_from_yaml(tmp_path):
     flat = tmp_path / "flat.yaml"
-    flat.write_text("extent: [500, 240]\nmajor_lanes: [3, 0]\n")
+    flat.write_text("extent: [500, 240]\nmajor_lanes: [2, 0]\n")
     p = load_params(LSystemParams, flat)
-    assert (p.extent, p.major_lanes) == ((500, 240), (3, 0))  # list -> tuple
+    assert (p.extent, p.major_lanes) == ((500, 240), (2, 0))  # list -> tuple
 
     nested = tmp_path / "nested.yaml"
     nested.write_text("preset: manhattan_like\nparams:\n  extent: [750, 400]\n")

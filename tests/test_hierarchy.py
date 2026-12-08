@@ -128,7 +128,7 @@ def test_shares_of_the_length():
 
 
 def test_alternating_lines_stay_one_way_under_strokes():
-    g = small_grid(4, 5, oneway_pattern=("alternating", "alternating"))
+    g = small_grid(4, 5, oneway_pattern=("alternating", "alternating"), major_lanes=(2, 0))
     for e in g.edges.values():
         a, b = g.nodes[e.from_node], g.nodes[e.to_node]
         assert e.lanes_backward == 0

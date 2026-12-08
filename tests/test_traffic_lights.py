@@ -186,19 +186,20 @@ def test_clashing_opposite_arms_get_their_own_phases():
     assert {1, 3} not in groups and {2, 4} in groups and len(groups) == 3
 
 
-def _avenue_cross(arm: float = 200.0):
+def _highway_cross(arm: float = 200.0):
+    """Two 2 + 2 highways crossing (only highways get turn pockets)."""
     from kadmos.graph.model import Edge, Node, RoadGraph
 
     g = RoadGraph()
     for nid, (x, y) in {1: (0.0, 0.0), 2: (-arm, 0.0), 3: (arm, 0.0), 4: (0.0, arm), 5: (0.0, -arm)}.items():
         g.add_node(Node(nid, x, y))
     for eid, (a, b) in enumerate(((2, 1), (1, 3), (1, 4), (5, 1)), 1):
-        g.add_edge(Edge(eid, a, b, "avenue", 2, 2, speed_limit=13.9))
+        g.add_edge(Edge(eid, a, b, "highway", 2, 2, speed_limit=13.9))
     return g
 
 
 def test_pockets_get_their_own_lights_and_protected_left_phases(tmp_path):
-    path, _, sidecar = _build(_avenue_cross(), tmp_path)
+    path, _, sidecar = _build(_highway_cross(), tmp_path)
     assert check_hdmap(path) == []
     (plan,) = sidecar["signal_plans"]
     pockets = {(u["road"], u["contact"]): u["pockets"] for u in sidecar["lane_use"]}

@@ -34,7 +34,7 @@ def vertical(g: RoadGraph, e: Edge) -> bool:
 
 
 def test_alternating_streets():
-    g = small_grid(3, 4, oneway_pattern=("none", "alternating"))
+    g = small_grid(3, 4, oneway_pattern=("none", "alternating"), major_lanes=(1, 1))
     dx, dy = SPACING
     for j in range(4):
         e = edge_between(g, (0, j * dy), (dx, j * dy))
@@ -45,7 +45,7 @@ def test_alternating_streets():
 
 
 def test_alternating_avenues_whole_lines():
-    g = small_grid(4, 3, oneway_pattern=("alternating", "none"))
+    g = small_grid(4, 3, oneway_pattern=("alternating", "none"), major_lanes=(1, 1))
     for e in g.edges.values():
         if not vertical(g, e):
             continue
@@ -56,7 +56,8 @@ def test_alternating_avenues_whole_lines():
 
 def test_lines_count_from_the_seed_point():
     # Grown from the middle: lines are numbered from the seed's, so its own line runs +y.
-    p = LSystemParams(**{**GRID, "start": (4 / 9, 0.5)}, oneway_pattern=("alternating", "none"))
+    p = LSystemParams(**{**GRID, "start": (4 / 9, 0.5)}, oneway_pattern=("alternating", "none"),
+                      major_lanes=(1, 1))
     from kadmos.generators.lsystem import LSystemGenerator
 
     g = LSystemGenerator().generate(p, 0)
@@ -68,10 +69,31 @@ def test_lines_count_from_the_seed_point():
 
 
 def test_one_way_lanes_without_pattern():
-    # Arterials keep major_lanes (4, 0): one-way, all four lanes in one direction.
-    g = small_grid(3, 3, major_lanes=(4, 0))
-    arterials = [e for e in g.edges.values() if e.lanes_forward + e.lanes_backward == 4]
-    assert arterials and all(min(e.lanes_forward, e.lanes_backward) == 0 for e in arterials)
+    # Arterials keep major_lanes (2, 0): one-way, both lanes in one direction.
+    g = small_grid(3, 3, major_lanes=(2, 0))
+    arterials = [e for e in g.edges.values() if e.road_class == "avenue" and e.total_lanes == 2
+                 and min(e.lanes_forward, e.lanes_backward) == 0]
+    assert arterials
+
+
+@pytest.mark.parametrize("kw, name", [
+    (dict(major_lanes=(4, 0)), "major_lanes"), (dict(minor_lanes=(3, 1)), "minor_lanes"),
+    (dict(collector_lanes=(1, 3)), "collector_lanes"), (dict(busy_collector_lanes=(3, 3)), "busy_collector_lanes"),
+    (dict(ring_lanes=(3, 3)), "ring_lanes"),
+    # one-way grid lines get all their level's lanes: 2 + 2 would make a 4-lane one-way road
+    (dict(oneway_pattern=("alternating", "none")), "major_lanes"),
+    (dict(oneway_pattern=("none", "alternating"), major_lanes=(1, 1), minor_lanes=(2, 1)), "minor_lanes"),
+])
+def test_only_highways_get_more_than_two_lanes_each_way(kw, name):
+    with pytest.raises(ValueError, match=f"{name}.*only highways"):
+        LSystemParams(**kw)
+    LSystemParams(highway_lanes=(4, 4))  # highways may
+
+
+def test_manhattan_avenues_have_two_lanes():
+    from kadmos.config import presets
+
+    assert presets("generators", "lsystem")["manhattan_like"]["major_lanes"] == (2, 0)
 
 
 def test_grid_extent():
@@ -88,7 +110,7 @@ def test_manhattan_like_preset():
     assert p.extent == grid_extent(10, 30, (250.0, 80.0))
     assert p.rotation_deg == pytest.approx(29.0)
     assert p.oneway_pattern == ("alternating", "alternating")
-    assert sum(p.major_lanes) == 4 and sum(p.minor_lanes) == 2
+    assert sum(p.major_lanes) == 2 and sum(p.minor_lanes) == 2  # only highways get more
     assert p.boundary == "ring"
 
 
@@ -209,11 +231,11 @@ def test_connectivity_one_way_cycle():
 
 
 def test_one_way_avenue_into_t_uses_every_lane():
-    # 4-lane northbound avenue ends at a one-way eastbound 2-lane street.
+    # 4-lane northbound one-way highway ends at a one-way eastbound 2-lane street.
     g = RoadGraph()
     for n in [Node(1, 0, 0), Node(2, 0, -80), Node(3, -80, 0), Node(4, 80, 0)]:
         g.add_node(n)
-    g.add_edge(Edge(1, 2, 1, "avenue", 4, 0))
+    g.add_edge(Edge(1, 2, 1, "highway", 4, 0))
     g.add_edge(Edge(2, 3, 1, "street", 2, 0))
     g.add_edge(Edge(3, 1, 4, "street", 2, 0))
     b = OpenDriveBuilder()

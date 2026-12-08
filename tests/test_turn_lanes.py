@@ -27,7 +27,7 @@ from kadmos.validate.topology import check_topology
 from tests.shared import needs_rm
 
 HD = HdMapParams(enabled=True)
-NO_AVENUE_MEDIAN = dataclasses.replace(HD, cross_section=dataclasses.replace(HD.cross_section, median=(0.0, 0.0, 3.0)))
+NO_MEDIAN = dataclasses.replace(HD, cross_section=dataclasses.replace(HD.cross_section, median=(0.0, 0.0, 0.0)))
 
 
 def _build(graph: RoadGraph, tmp_path, hd: HdMapParams = HD, name: str = "net"):
@@ -38,7 +38,7 @@ def _build(graph: RoadGraph, tmp_path, hd: HdMapParams = HD, name: str = "net"):
     return path, etree.parse(str(path)).getroot(), json.loads(path.with_suffix(".roadmap.json").read_text()), b
 
 
-def _cross(cls: str = "avenue", lanes: int = 2, arm: float = 200.0, speed: float = 13.9) -> RoadGraph:
+def _cross(cls: str = "highway", lanes: int = 2, arm: float = 200.0, speed: float = 13.9) -> RoadGraph:
     g = RoadGraph()
     for nid, (x, y) in {1: (0.0, 0.0), 2: (-arm, 0.0), 3: (arm, 0.0), 4: (0.0, arm), 5: (0.0, -arm)}.items():
         g.add_node(Node(nid, x, y))
@@ -51,8 +51,10 @@ def test_pockets_need_a_left_exit_room_and_a_pocket_class():
     tl = TurnLaneParams()
     g = _cross()
     assert pocket_ends(g, 1, tl) == {1, 2, 3, 4}
-    assert pocket_ends(_cross(arm=80.0), 1, tl) == frozenset()  # too short for 40 + 15 m and the far end
-    assert pocket_ends(_cross("street"), 1, tl) == frozenset()  # streets get none by default
+    assert pocket_ends(_cross(arm=100.0), 1, tl) == frozenset()  # too short for 60 + 15 m and the far end
+    assert pocket_ends(_cross("street"), 1, tl) == frozenset()  # only highways get them by default:
+    assert pocket_ends(_cross("avenue"), 1, tl) == frozenset()  # avenues keep 2 lanes each way
+    assert pocket_ends(_cross("avenue"), 1, dataclasses.replace(tl, pocket_classes=("avenue",))) == {1, 2, 3, 4}
     assert pocket_ends(g, 1, dataclasses.replace(tl, left_pockets=False)) == frozenset()
     g.nodes[1].control = "right_before_left"
     assert pocket_ends(g, 1, tl) == frozenset()
@@ -66,7 +68,7 @@ def test_trims_count_the_pocket():
 
 
 def test_pocket_lane_geometry_and_ids(tmp_path):
-    path, root, sidecar, _ = _build(_cross(), tmp_path, NO_AVENUE_MEDIAN)
+    path, root, sidecar, _ = _build(_cross(), tmp_path, NO_MEDIAN)
     assert check_topology(path) == [] and check_continuity(path) == [] and check_hdmap(path) == []
     road = next(r for r in root.findall("road") if r.get("name") == "edge_1")  # arrives at the junction at its end
     length = RoadEval(road).length
@@ -80,7 +82,7 @@ def test_pocket_lane_geometry_and_ids(tmp_path):
     assert first[-1].get("type") == "none" and last[-1].get("type") == "driving"
     assert [first[k].get("type") for k in (-2, -3)] == ["driving", "driving"]  # through lanes keep their ids
     ds = length - float(sections[-1].get("s"))
-    assert _width(last[-1], 0.0) == pytest.approx(3.5) and ds >= 40.0 - 1e-6  # the full-width pocket
+    assert _width(last[-1], 0.0) == pytest.approx(3.5) and ds >= 60.0 - 1e-6  # the full-width pocket
     taper = next(s for s in sections if right(s)[-1].get("type") == "driving")
     assert float(sections[-1].get("s")) - float(taper.get("s")) == pytest.approx(15.0)  # pocket_taper
     assert not right(taper)[-1].findall("link/predecessor")  # it widens from 0: no link
@@ -247,10 +249,10 @@ def test_pockets_stay_out_of_curves(tmp_path):
     from kadmos.validate.dynamics import check_dynamics
 
     g = _cross()
-    # the west arm bends 60 deg, 110 m before the junction: its last edge starts in the curve
-    g.nodes[2].x, g.nodes[2].y = -110.0, 0.0
-    g.add_node(Node(9, -110.0 - 150.0 * 0.5, -150.0 * 0.866))
-    g.add_edge(Edge(9, 9, 2, "avenue", 2, 2, speed_limit=13.9))
+    # the west arm bends 60 deg, 130 m before the junction: its last edge starts in the curve
+    g.nodes[2].x, g.nodes[2].y = -130.0, 0.0
+    g.add_node(Node(9, -130.0 - 150.0 * 0.5, -150.0 * 0.866))
+    g.add_edge(Edge(9, 9, 2, "highway", 2, 2, speed_limit=13.9))
     path, root, sidecar, _ = _build(g, tmp_path)
     assert check_dynamics(path, 3.0) == [] and check_hdmap(path) == []
     road = next(r for r in root.findall("road") if r.get("name") == "edges_1_9" or r.get("name") == "edges_9_1")
@@ -270,7 +272,7 @@ def test_pockets_stay_out_of_curves(tmp_path):
 
 
 def _short_block(length: float = 30.0) -> RoadGraph:
-    """An avenue cross whose east arm is a block of `length` m to a street junction: it
+    """A highway cross whose east arm is a block of `length` m to a street junction: it
     keeps enough road between its trims without the other arms' pockets, too little with
     them (a stub road, repair.MIN_ROAD_LENGTH)."""
     g = RoadGraph()
@@ -278,9 +280,9 @@ def _short_block(length: float = 30.0) -> RoadGraph:
            6: (length, 100.0), 7: (length, -100.0)}
     for nid, (x, y) in pts.items():
         g.add_node(Node(nid, x, y))
-    for eid, (a, b, cls) in enumerate(((2, 1, "avenue"), (1, 3, "avenue"), (1, 4, "avenue"), (5, 1, "avenue"),
+    for eid, (a, b, cls) in enumerate(((2, 1, "highway"), (1, 3, "highway"), (1, 4, "highway"), (5, 1, "highway"),
                                        (3, 6, "street"), (7, 3, "street")), 1):
-        lanes = 2 if cls == "avenue" else 1
+        lanes = 2 if cls == "highway" else 1
         g.add_edge(Edge(eid, a, b, cls, lanes, lanes, speed_limit=13.9))
     return g
 

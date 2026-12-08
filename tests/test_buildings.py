@@ -113,7 +113,9 @@ def test_pipeline_scene_draws_the_junction_fill(tmp_path):
     from tests.grids import grid_cli
 
     prefix = tmp_path / "net"
-    assert main(["--no-history", "pipeline", "lsystem", *grid_cli(3, 3), "--buildings", "-o", str(prefix)]) == 0
+    # a skewed grid: its acute corners leave junction surface no lane covers
+    assert main(["--no-history", "pipeline", "lsystem", *grid_cli(3, 3), "--preset", "skewed_grid",
+                 "--set", "extent=[600, 400]", "--buildings", "-o", str(prefix)]) == 0
     root = etree.parse(str(prefix.with_suffix(".xodr"))).getroot()
     # The .xodr keeps its patch objects; the scene draws the same surface under them.
     assert [o for o in root.iter("object") if o.get("type") == "patch"]
