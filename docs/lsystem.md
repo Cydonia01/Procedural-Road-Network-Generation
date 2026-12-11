@@ -316,6 +316,9 @@ a clean-up of dead ends after growth (Parish & Müller's "extend" rule).
   does not count them as traps. Each runs on straight to the edge of the
   area; one that can't (water, it would need a bridge, or a road in the way)
   is cut back like any other dead end, or stays an exit if the cut must keep it.
+  A highway that can't stays an exit where it is: cutting it back would turn the
+  highway behind it into an avenue up to the next junction, still crossing the
+  streets it passed over without a junction.
 - The map presets `city`, `hill_town` and `highway_corridor` turn on the
   connector pass (`detour_ratio: 2.5`).
 

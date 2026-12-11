@@ -10,6 +10,7 @@ import pytest
 from cli import main
 from kadmos.config import DEFAULTS, section
 from kadmos.generators.lsystem import LSystemGenerator, LSystemParams
+from kadmos.geometry.grade_separation import find_crossings
 from kadmos.graph.model import RoadGraph
 from kadmos.maps.base import make_map
 from kadmos.maps.model import (
@@ -300,7 +301,7 @@ def test_highway_spacing_keeps_highways_from_running_side_by_side():
 def test_exits_run_on_to_the_edge_of_the_area():
     """Exits (dead ends whose road leaves the area) end on its edge: they were moved on
     from up to a block short of it, or cut back where water or a road was in the way (here
-    the cut never had to keep one)."""
+    the cut never had to keep one). A highway that can't reach the edge stays an exit."""
     for preset, seed in (("city", 1), ("mixed_city", 1), ("city", 7)):
         g = grown(preset, seed, maps=True)
         p = LSystemParams.preset(preset)
@@ -308,5 +309,20 @@ def test_exits_run_on_to_the_edge_of_the_area():
         assert p.rotation_deg == 0.0
         for n in g.metadata["exits"]:
             node = g.nodes[n]
+            (e,) = g.incident_edges(n)
             gap = min(node.x - p.origin[0], w - (node.x - p.origin[0]), node.y - p.origin[1], h - (node.y - p.origin[1]))
-            assert gap < 1e-6, (preset, seed, n, gap)
+            assert gap < 1e-6 or e.road_class == "highway", (preset, seed, n, gap)
+
+
+@pytest.mark.slow
+def test_highway_exits_are_never_cut_back():
+    """A freeway exit blocked on its way to the edge stays an exit. Cutting it back
+    stepped the freeway behind it down to an avenue that still crossed a street without
+    a junction, too low for an overpass (highway_corridor seed 1 failed grade separation)."""
+    g = grown("highway_corridor", 1, maps=True)
+    for n in g.nodes:
+        if g.degree(n) == 1:
+            (e,) = g.incident_edges(n)
+            assert e.road_class != "highway" or n in g.metadata["exits"], n
+    for c in find_crossings(g):  # only highways pass over or under other roads
+        assert "highway" in (g.edges[c.upper].road_class, g.edges[c.lower].road_class), c

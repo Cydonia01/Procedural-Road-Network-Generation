@@ -1785,12 +1785,15 @@ class LSystemGenerator(RoadNetworkGenerator[LSystemParams]):
         """Move each exit's end node straight on to the edge of the area, where the stretch
         crosses no water (it would need a bridge) and no other road: an exit stopped up to
         a block short of the edge and looked unfinished. Returns the exits that could not
-        reach the edge."""
+        reach the edge, for the dead-end cut. A highway that can't stays where it is and
+        stays an exit: cutting it back would step the road behind it down to the class of
+        the road it meets (_step_down) up to the next junction, an avenue left crossing
+        the streets it used to pass over, without the clearance of an overpass."""
         w, h = p.extent
         theta = math.radians(p.rotation_deg)
         c, s = math.cos(theta), math.sin(theta)
         terrain = maps.terrain if maps is not None else None
-        moved, blocked = 0, []
+        moved, short, blocked = 0, 0, []
         for n in graph.metadata.get("exits", []):
             (e,) = graph.incident_edges(n)
             a, b = graph.nodes[n], graph.nodes[e.from_node if e.to_node == n else e.to_node]
@@ -1818,14 +1821,17 @@ class LSystemGenerator(RoadNetworkGenerator[LSystemParams]):
                     _segment_hit((a.x, a.y), end, (graph.nodes[f.from_node].x, graph.nodes[f.from_node].y),
                                  (graph.nodes[f.to_node].x, graph.nodes[f.to_node].y))
                     for f in graph.edges.values() if n not in (f.from_node, f.to_node)):
-                blocked.append(n)
+                short += 1
+                if e.road_class != "highway":
+                    blocked.append(n)
                 continue
             a.x, a.y = float(end[0]), float(end[1])
             if e.from_node == n and e.bridges:  # spans are measured from the from_node
                 e.bridges = [(s0 + t, s1 + t) for s0, s1 in e.bridges]
             moved += 1
-        if moved or blocked:
-            log.debug("lsystem: %d exits run on to the edge of the area, %d stop short", moved, len(blocked))
+        if moved or short:
+            log.debug("lsystem: %d exits run on to the edge of the area, %d stop short (%d cut back)",
+                      moved, short, len(blocked))
         return blocked
 
     @staticmethod
