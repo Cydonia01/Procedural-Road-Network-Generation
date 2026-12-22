@@ -3,15 +3,20 @@
 **KADMOS** is a Python pipeline that procedurally generates road networks
 and writes them as ASAM OpenDRIVE (`.xodr`) with HD-map content, checked by
 validators and by driving them with [esmini](https://github.com/esmini/esmini)'s
-RoadManager, and viewable in esmini. All networks are generated;
-OpenStreetMap is not used.
+RoadManager, and viewable in esmini and Blender. All networks are generated;
+OpenStreetMap is not used. It is a CMPE 492 project at Boğaziçi University
+by Mehmet Ali Özdemir and Musa Kaan Güney, advised by Doğan Ulus.
 
 ```
 Input maps (terrain, elevation, population, style; procedural or from images)
    |
-Generator -> RoadGraph (JSON) -> OpenDRIVE builder -> .xodr -> validators, drive-check
-                                                    -> esmini view (with ground and buildings)
+Generator -> RoadGraph (JSON) -> refine -> OpenDRIVE builder -> .xodr -> validators, drive-check
+             (align, drape, separate, annotate)                     -> esmini view (ground, buildings)
+                                                                    -> Blender (.glb: textures, trees, cars)
 ```
+
+The generated `.xodr` is the product; the esmini and Blender views are for
+presenting it.
 
 ## What it can generate
 
@@ -27,7 +32,10 @@ Generator -> RoadGraph (JSON) -> OpenDRIVE builder -> .xodr -> validators, drive
   speed (AASHTO), banking, lane tapers, sloped junctions. These are checked by
   validators and by driving every lane and junction movement with esmini's
   RoadManager.
-- **3D view:** ground and buildings for the esmini view, built by default.
+- **3D view:** ground and buildings for the esmini view, built by default,
+  and a Blender export (`export-gltf`) with textures, trees and animated
+  cars driving the lanes; `bash runs/blender_examples.sh` builds ready
+  Blender scenes of the example runs.
 
 ## Quick start
 
@@ -53,16 +61,28 @@ page by task or by source folder. The main pages:
 | [Architecture](docs/architecture.md) | Pipeline, design rules, module map, output files |
 | [CLI reference](docs/cli-reference.md) | Every command, parameters and `--config`, run folders |
 | [Example runs](runs/README.md) | Recorded commands for every stage, replayable by hash |
+| [3D scene](docs/scene.md) | Ground and buildings for esmini, the Blender export |
 | [Development](docs/development.md) | Tests, coding rules, project history, known issues |
+
+## Project documents
+
+| Document | |
+|----------|-|
+| [Final report](report/final-report.pdf) | What was built in the second half, design decisions, evaluation |
+| [Midterm report](report/midterm-report.pdf) | Architecture and first results |
+| [Poster](poster.pdf) | A0 project poster |
+| [Demo video](https://drive.google.com/file/d/1BuXiYhFAF63m5ru9JVeXNUYV27Wv3Sq0/view?usp=sharing) | Five minutes: the poster and a Blender demo |
 
 ## Layout
 
 ```
 cli.py          command-line entry point (python -m cli ...)
-kadmos/        the package (module map: docs/architecture.md#module-map)
+kadmos/         the package (module map: docs/architecture.md#module-map)
   defaults.yaml every default parameter
 tests/          pytest suite and RoadGraph fixtures
 docs/           documentation
-runs/           example runs and their inputs
-files/          reference papers
+runs/           example runs and their inputs, Blender scenes of them
+scripts/        asset downloads (textures, vehicle models) and the Blender scene script
+report/         midterm and final reports (PDF)
+docker/         dev container entry point
 ```
